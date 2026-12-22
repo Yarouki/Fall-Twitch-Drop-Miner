@@ -14,7 +14,7 @@ body:
     attributes:
       label: Version of Fall
       description: At the foot of the settings page.
-      placeholder: 1.0.0
+      placeholder: 1.1.0
     validations:
       required: true
   - type: textarea

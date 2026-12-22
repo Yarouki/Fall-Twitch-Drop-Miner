@@ -5,13 +5,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
-use fall_model::dto::{HoldReason, MinerState, WatchMode};
+use fall_model::dto::{HoldReason, MinerState, WatchMode, WatchReason};
 use fall_model::time::zero_time;
 use fall_model::{Campaign, Channel, Drop, Identity, PointsSettings, Settings};
 use fall_points::PointsState;
 
-use crate::channels;
 use crate::state::EngineState;
+use crate::{ahead, channels};
 
 /// A consistent, immutable view of the engine.
 #[derive(Debug, Clone)]
@@ -31,6 +31,7 @@ pub struct Snapshot {
     pub running: bool,
     pub stopped: bool,
     pub watch_mode: WatchMode,
+    pub watch_reason: WatchReason,
     pub channel: Option<Channel>,
     pub campaign: Option<Campaign>,
     pub drop: Option<Drop>,
@@ -66,6 +67,7 @@ impl Snapshot {
             running: true,
             stopped: false,
             watch_mode: WatchMode::None,
+            watch_reason: WatchReason::None,
             channel: None,
             campaign: None,
             drop: None,
@@ -108,6 +110,7 @@ impl Snapshot {
             running: true,
             stopped: state.stopped,
             watch_mode: state.watch.as_ref().map_or(WatchMode::None, |watch| watch.mode),
+            watch_reason: ahead::watch_reason(state),
             channel: state.watch.as_ref().map(|watch| watch.channel.clone()),
             campaign,
             drop,

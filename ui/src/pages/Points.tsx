@@ -72,7 +72,14 @@ export default function Points({ channels, predictions, settings: initial }: Pro
             ) : view === 'idle' ? (
                 <IdleChannels
                     idle={settings.idle_channels}
-                    onChange={(idle) => apply({ idle_channels: idle })}
+                    onChange={(idle) =>
+                        apply({
+                            idle_channels: idle,
+                            before_drops: settings.before_drops.filter((login) => idle.includes(login)),
+                        })
+                    }
+                    marked={settings.before_drops}
+                    onMark={(marked) => apply({ before_drops: marked })}
                     followed={followed}
                     onRetry={retry}
                 />

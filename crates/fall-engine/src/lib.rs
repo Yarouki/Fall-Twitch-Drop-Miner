@@ -7,10 +7,11 @@
 //! `Arc<Snapshot>` on a watch channel; the Tauri layer reads only snapshots.
 //!
 //! Every decision is a pure function over plain data ([`rules`], [`ranking`], [`choose`],
-//! [`channels`], [`progress`], [`claims`], [`plan`], [`events`], [`settings`], [`watch_time`],
+//! [`channels`], [`ahead`], [`progress`], [`claims`], [`plan`], [`events`], [`settings`], [`watch_time`],
 //! [`statistics`], [`views`]), unit-tested without a runtime.
 
 pub mod actor;
+pub mod ahead;
 pub mod channels;
 pub mod choose;
 pub mod claims;

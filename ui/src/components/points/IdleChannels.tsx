@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 
+import WatchNow from './WatchNow';
 import ChannelPicture from '../ChannelPicture';
 import { Icon } from '../icons';
 import SortableList from '../SortableList';
@@ -14,6 +15,7 @@ import {
     Section,
     SkeletonRows,
     rowDangerLook,
+    rowIconLook,
     rowMeta,
     rowName,
     textLink,
@@ -23,23 +25,28 @@ import type { FollowedChannel } from '../../lib/api';
 import type { Followed } from '../../lib/followed';
 import { focusNextRow } from '../../lib/focus';
 import { formatCount } from '../../lib/format';
-import { addIdleChannel, IDLE_CHANNELS_MAX, matchingFollowed } from '../../lib/idle';
+import { addIdleChannel, IDLE_CHANNELS_MAX, isLive, matchingFollowed } from '../../lib/idle';
+import { useLive } from '../../lib/live';
 import { twitchChannelURL } from '../../lib/twitch';
 
 interface Props {
     /** Lowercase logins in priority order. */
     idle: string[];
     onChange: (idle: string[]) => void;
+    /** The logins of the list that come before drops. */
+    marked: string[];
+    onMark: (marked: string[]) => void;
     followed: Followed;
     onRetry: () => void;
 }
 
-/** The channels watched for points while there is no drop to earn: the list in
- *  its order, and beside it the followed channels it is filled from, so every
- *  entry is a channel that exists. */
-export default function IdleChannels({ idle, onChange, followed, onRetry }: Props) {
+/** The channels watched for points: the list in its order, and beside it the
+ *  followed channels it is filled from, so every entry is a channel that
+ *  exists. Each live one can be started from either side. */
+export default function IdleChannels({ idle, onChange, marked, onMark, followed, onRetry }: Props) {
     const t = useT();
     const [full, setFull] = useState(false);
+    const seen = useLive('points')?.idle_channels;
     const known = useMemo(
         () => new Map((followed.phase === 'ready' ? followed.channels : []).map((channel) => [channel.login, channel])),
         [followed],
@@ -60,7 +67,7 @@ export default function IdleChannels({ idle, onChange, followed, onRetry }: Prop
     };
 
     return (
-        <div className="grid grid-cols-2 gap-12">
+        <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-8 roomy:grid-cols-2 roomy:gap-12">
             <Section title={t('idle.title')} hint={t('idle.hint')}>
                 {idle.length === 0 ? (
                     <Empty title={t('idle.empty')} hint={t('idle.emptyHint')} />
@@ -68,6 +75,11 @@ export default function IdleChannels({ idle, onChange, followed, onRetry }: Prop
                     <SortableList items={idle} onChange={onChange} label={t('idle.title')} nameOf={nameOf}>
                         {(login, index) => {
                             const channel = known.get(login);
+                            const starred = marked.includes(login);
+                            const live = isLive(
+                                channel,
+                                seen?.find((entry) => entry.login === login),
+                            );
 
                             return (
                                 <div className="flex items-center gap-3 py-2">
@@ -83,23 +95,49 @@ export default function IdleChannels({ idle, onChange, followed, onRetry }: Prop
                                         >
                                             {nameOf(login)}
                                         </a>
-                                        {channel?.live ? <LiveDot live /> : null}
+                                        {live ? <LiveDot live /> : null}
                                     </span>
-                                    <IconAction
-                                        icon="x"
-                                        label={t('idle.remove', { name: nameOf(login) })}
-                                        look={rowDangerLook}
-                                        iconClass="size-4"
-                                        onClick={(event) => {
-                                            focusNextRow(event.currentTarget);
-                                            remove(login);
-                                        }}
-                                    />
+                                    <span className="flex shrink-0">
+                                        <WatchNow login={login} name={nameOf(login)} live={live} />
+                                        <IconAction
+                                            icon="beforeDrops"
+                                            label={t('idle.star', { name: nameOf(login) })}
+                                            hint={t(starred ? 'idle.starOn' : 'idle.starOff')}
+                                            aria-pressed={starred}
+                                            look={
+                                                starred ? 'size-8 rounded-lg text-accent hover:bg-hover' : rowIconLook
+                                            }
+                                            iconClass={`size-4 ${starred ? 'fill-current' : ''}`}
+                                            onClick={() =>
+                                                onMark(
+                                                    starred
+                                                        ? marked.filter((item) => item !== login)
+                                                        : [...marked, login],
+                                                )
+                                            }
+                                        />
+                                        <IconAction
+                                            icon="x"
+                                            label={t('idle.remove', { name: nameOf(login) })}
+                                            look={rowDangerLook}
+                                            iconClass="size-4"
+                                            onClick={(event) => {
+                                                focusNextRow(event.currentTarget);
+                                                remove(login);
+                                            }}
+                                        />
+                                    </span>
                                 </div>
                             );
                         }}
                     </SortableList>
                 )}
+                {idle.length > 0 ? (
+                    <p className="mt-3 flex items-start gap-2 text-pretty text-ink-faint">
+                        <Icon name="beforeDrops" className="mt-0.5 size-4" />
+                        {t('idle.starLine')}
+                    </p>
+                ) : null}
                 {full ? (
                     <div className="mt-3">
                         <Notice tone="warning">{t('idle.full', { count: IDLE_CHANNELS_MAX })}</Notice>
@@ -157,7 +195,10 @@ function Picker({
                         ];
 
                         return (
-                            <li key={channel.id || channel.login}>
+                            <li
+                                key={channel.id || channel.login}
+                                className="flex items-center rounded-lg pr-2 transition-colors hover:bg-hover"
+                            >
                                 <button
                                     type="button"
                                     // Not `disabled`: the press that lists a channel must not
@@ -165,7 +206,7 @@ function Picker({
                                     onClick={() => listed || onAdd(channel.login)}
                                     aria-disabled={listed}
                                     aria-label={words.filter((part) => part !== '').join(', ')}
-                                    className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-hover aria-disabled:cursor-default aria-disabled:hover:bg-transparent"
+                                    className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2 text-left aria-disabled:cursor-default"
                                 >
                                     <ChannelAvatar url={channel.profile_image_url} name={channel.display_name} />
                                     <span className={`min-w-0 flex-1 ${rowName}`}>{channel.display_name}</span>
@@ -180,6 +221,7 @@ function Picker({
                                         className={`size-4 ${listed ? 'text-success' : 'text-ink-faint'}`}
                                     />
                                 </button>
+                                <WatchNow login={channel.login} name={channel.display_name} live={channel.live} />
                             </li>
                         );
                     })}

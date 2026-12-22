@@ -53,6 +53,10 @@ pub enum Command {
     SignOut(Reply<SignOutResult>),
     /// Move to the next online idle channel; refused while mining drops.
     NextIdleChannel(Reply<()>),
+    /// Watch a channel for its points, ahead of every drop, until its stream ends. Ends a stop.
+    WatchForPoints { login: String, reply: Reply<()> },
+    /// Leave the points channel that comes before drops.
+    BackToDrops(Reply<()>),
     /// The client of the current session, for a lookup the handle runs itself.
     Client(Reply<SessionClient>),
     /// Close PubSub, end the task.
@@ -151,6 +155,14 @@ impl EngineHandle {
 
     pub async fn next_idle_channel(&self) -> Result<()> {
         self.request(Command::NextIdleChannel).await
+    }
+
+    pub async fn watch_for_points(&self, login: String) -> Result<()> {
+        self.request(|reply| Command::WatchForPoints { login, reply }).await
+    }
+
+    pub async fn back_to_drops(&self) -> Result<()> {
+        self.request(Command::BackToDrops).await
     }
 
     /// Every Twitch game whose name matches `text`, in Twitch's order. The text is trimmed and

@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use fall_model::channel::normalize_login;
 use fall_model::dto::{MinerState, WatchMode};
 use fall_model::{
     AccessToken, FallError, LogLevel, PointsSettings, PointsSettingsPatch, PriorityMode, Result, Settings,
@@ -18,7 +19,7 @@ use crate::jobs::idle::{self, IdlePurpose};
 use crate::jobs::{ConnectPurpose, JobResult, session};
 use crate::plan::CONNECTING_DETAIL;
 use crate::state::Watch;
-use crate::{ranking, rules, settings};
+use crate::{ahead, ranking, rules, settings};
 
 fn mode_name(mode: PriorityMode) -> &'static str {
     match mode {
@@ -54,6 +55,14 @@ impl Actor {
             Command::SignIn { token, reply } => self.sign_in(token, reply).await,
             Command::SignOut(reply) => self.sign_out(reply).await,
             Command::NextIdleChannel(reply) => self.next_idle_channel(reply),
+            Command::WatchForPoints { login, reply } => self.watch_for_points(&login, reply),
+            Command::BackToDrops(reply) => {
+                self.log(LogLevel::Info, "back to drops");
+                self.cancel_points_move();
+                ahead::leave_for_drops(&mut self.state);
+                self.kick();
+                let _ = reply.send(Ok(()));
+            }
             Command::Client(reply) => {
                 let client = self.state.session.as_ref().map(|session| SessionClient(session.api.clone()));
                 let _ = reply.send(client.ok_or(FallError::NotSignedIn));
@@ -66,7 +75,7 @@ impl Actor {
     }
 
     /// `Start`: clears the stop of this run, opens the live connection, steps.
-    fn start(&mut self) -> Result<()> {
+    pub(super) fn start(&mut self) -> Result<()> {
         self.state.stopped = false;
         if self.state.session.is_some() {
             self.set_state(MinerState::Idle, "starting");
@@ -79,6 +88,9 @@ impl Actor {
             self.set_state(MinerState::LoggedOut, "waiting for a sign-in");
         }
         self.log(LogLevel::Info, "mining started");
+        // What the last checks saw is as old as the pause.
+        self.state.idle.last_ahead_check = None;
+        self.state.idle.last_walk = None;
         self.open_pubsub();
         self.kick();
         Ok(())
@@ -135,6 +147,8 @@ impl Actor {
         let (campaign_id, campaign_name, game, drop_id) = picked.ok_or(FallError::ChannelNoCampaign)?;
         self.log(LogLevel::Info, format!("manual switch to {} ({game}) for {campaign_name}", channel.display_name));
         self.state.streak.restart(&channel.id, now);
+        self.cancel_points_move();
+        ahead::leave_for_drops(&mut self.state);
         self.state.manual_channel = Some(channel.id.clone());
         self.state.watch = Some(Watch { channel, mode: WatchMode::Drops, since: now });
         self.state.hold = manual_hold_reason(&self.state.ranked, &campaign_id);
@@ -181,20 +195,36 @@ impl Actor {
         }
     }
 
-    /// `UpdatePointsSettings`: store, tell the points logic, push topics at once, and walk a
-    /// changed idle list again.
+    /// `UpdatePointsSettings`: store, tell the points logic, push topics at once, and look at the
+    /// channels again when their list, their marks or their place before drops changed.
     async fn update_points_settings(&mut self, patch: PointsSettingsPatch) -> Result<PointsSettings> {
         let next = settings::apply_points_patch(&self.state.points_settings, patch)?;
         store_call(self.deps.store.save_points_settings(&next)).await?;
-        let list_changed = next.idle_channels != self.state.points_settings.idle_channels;
-        self.state.points_settings = next.clone();
+        let previous = std::mem::replace(&mut self.state.points_settings, next.clone());
+        let choice = |s: &PointsSettings| {
+            (s.idle_channels.clone(), s.before_drops.clone(), s.points_first, s.drops_while_offline)
+        };
+        let choice_changed = choice(&next) != choice(&previous);
+        if next.points_first != previous.points_first {
+            self.log(LogLevel::Info, if next.points_first { "points come first" } else { "drops come first" });
+            if next.points_first {
+                ahead::put_points_first(&mut self.state);
+            } else {
+                self.cancel_points_move();
+                ahead::leave_for_drops(&mut self.state);
+            }
+        }
+        // A new mark counts for the stream that runs now.
+        self.state.idle.left.retain(|login| previous.before_drops.contains(login));
         let actions = self.state.points.on_settings_changed(&next, self.now());
         self.run_points_actions(actions).await;
         self.sync_topics();
-        if list_changed {
-            if self.state.watch.as_ref().is_some_and(|w| w.mode == WatchMode::Points) {
-                self.state.watch = None;
-            }
+        if next.idle_channels != previous.idle_channels {
+            // A new order counts from its top.
+            self.state.idle.manual_pick = false;
+        }
+        if choice_changed {
+            self.state.idle.last_ahead_check = None;
             self.state.idle.last_walk = None;
             self.state.idle.last_upgrade_check = None;
             self.idle_none_logged = false;
@@ -278,31 +308,52 @@ impl Actor {
         });
     }
 
+    /// `WatchForPoints`: one stream call says whether the channel is live.
+    fn watch_for_points(&mut self, login: &str, reply: Reply<()>) {
+        let Some(login) = normalize_login(login) else {
+            let _ = reply.send(Err(FallError::ChannelUnknown));
+            return;
+        };
+        self.start_points_move(IdlePurpose::ByHand { login: login.clone() }, vec![login], reply);
+    }
+
     /// `NextIdleChannel`: refused while drops are mined; otherwise one batched stream call.
     fn next_idle_channel(&mut self, reply: Reply<()>) {
         if self.state.watch.as_ref().is_some_and(|w| w.mode == WatchMode::Drops) {
             let _ = reply.send(Err(FallError::MiningDrops));
             return;
         }
+        let logins = self.state.points_settings.idle_channels.clone();
+        if logins.is_empty() && self.state.session.is_some() {
+            let _ = reply.send(Err(FallError::NoIdleChannelOnline));
+            return;
+        }
+        self.start_points_move(IdlePurpose::Next, logins, reply);
+    }
+
+    /// A later wish of the person ends a move that still waits for Twitch.
+    fn cancel_points_move(&mut self) {
+        if let Some((_, reply)) = self.pending_points_move.take() {
+            let _ = reply.send(Err(FallError::Cancelled));
+        }
+        if let Some(job) = self.points_move_job.take() {
+            job.abort();
+        }
+    }
+
+    /// Asks which of `logins` are live before a person's move to another points channel. A second
+    /// move replaces the first.
+    fn start_points_move(&mut self, purpose: IdlePurpose, logins: Vec<String>, reply: Reply<()>) {
         let Some(api) = self.state.session.as_ref().map(|s| s.api.clone()) else {
             let _ = reply.send(Err(FallError::NotSignedIn));
             return;
         };
-        let logins = self.state.points_settings.idle_channels.clone();
-        if logins.is_empty() {
-            let _ = reply.send(Err(FallError::NoIdleChannelOnline));
-            return;
-        }
-        if let Some(previous) = self.pending_next_idle.replace(reply) {
-            let _ = previous.send(Err(FallError::Cancelled));
-        }
-        if let Some(job) = self.idle_next_job.take() {
-            job.abort();
-        }
+        self.cancel_points_move();
+        self.pending_points_move = Some((purpose.clone(), reply));
         let generation = self.state.generation;
-        self.idle_next_job = Some(self.spawn_job(JobKind::IdleNext, async move {
+        self.points_move_job = Some(self.spawn_job(JobKind::PointsMove, async move {
             let outcome = idle::check(api, logins).await;
-            JobResult::IdleChecked { generation, purpose: IdlePurpose::Next, outcome }
+            JobResult::IdleChecked { generation, purpose, outcome }
         }));
     }
 }

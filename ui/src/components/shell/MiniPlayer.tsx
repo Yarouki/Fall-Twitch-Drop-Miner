@@ -1,5 +1,6 @@
 import { motion } from 'motion/react';
 
+import { FallLogo } from '../FallLogo';
 import { Icon } from '../icons';
 import { PlayButton } from '../PlayButton';
 import ChannelPicture from '../ChannelPicture';
@@ -21,8 +22,16 @@ export default function MiniPlayer({ status }: { status: Status }) {
     const failed = !stopped && status.state === 'error';
     const left = drop ? Math.max(0, drop.required_minutes - drop.current_minutes) : 0;
     const share = drop && drop.required_minutes > 0 ? drop.current_minutes / drop.required_minutes : 0;
-    const title = drop ? rewardName(drop) : (campaign?.name ?? channel?.display_name ?? '');
-    const place = campaign ? [campaign.game.name, channel?.display_name] : [t('now.forPoints')];
+    // A pause forgets the channel, and with points first no drop comes next either.
+    const nothing = !campaign && !channel;
+    const title = nothing
+        ? t('now.pausedTitle')
+        : drop
+          ? rewardName(drop)
+          : (campaign?.name ?? channel?.display_name ?? '');
+    const place = campaign
+        ? [campaign.game.name, channel?.display_name]
+        : [t(nothing ? 'now.pausedHint' : 'now.forPoints')];
 
     return (
         <motion.div
@@ -52,6 +61,8 @@ export default function MiniPlayer({ status }: { status: Status }) {
                         <motion.span layoutId="cover" transition={{ type: 'spring', stiffness: 320, damping: 36 }}>
                             {campaign ? (
                                 <GameCover url={campaign.game.box_art_url} size="bar" />
+                            ) : nothing ? (
+                                <FallLogo className="size-12 text-accent" />
                             ) : (
                                 <ChannelPicture
                                     channel={{ id: channel?.id, login: channel?.login }}
@@ -74,7 +85,7 @@ export default function MiniPlayer({ status }: { status: Status }) {
                             <Icon name="alert" />
                             {t('state.error')}
                         </span>
-                    ) : drop || stopped ? (
+                    ) : nothing ? null : drop || stopped ? (
                         <span className="shrink-0 text-ink-soft">
                             {stopped ? t('state.stopped') : t('now.left', { time: duration(left, t) })}
                         </span>

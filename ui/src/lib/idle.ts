@@ -2,7 +2,7 @@
 // priority order, picked from the channels the account follows. Rust checks
 // every login again when the list is saved.
 
-import type { FollowedChannel } from './api';
+import type { FollowedChannel, IdleChannelView } from './api';
 import type { MessageKey } from '../lang';
 
 /** Most logins the list keeps (fall-model IDLE_CHANNELS_MAX). */
@@ -22,6 +22,13 @@ export function addIdleChannel(list: string[], login: string): AddResult {
     }
 
     return { list: [...list, wanted] };
+}
+
+/** Whether a channel of the list is live. Fall's own watching is certain. After
+ *  that the followed channels know best, and what Fall last saw stands in for a
+ *  channel that is not among them. */
+export function isLive(channel: FollowedChannel | undefined, seen: IdleChannelView | undefined): boolean {
+    return seen?.watching === true || (channel?.live ?? seen?.online === true);
 }
 
 /** matchingFollowed keeps the followed channels whose login or name holds the

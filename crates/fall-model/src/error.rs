@@ -51,11 +51,11 @@ pub enum FallError {
     /// `watch_channel` named a channel that earns no ranked campaign.
     #[error("No campaign can be earned on this channel.")]
     ChannelNoCampaign,
-    /// A manual idle action while drops are mined.
-    #[error("Fall is mining drops, so the idle channel cannot be changed now.")]
+    /// A move to the next idle channel while drops are mined.
+    #[error("Fall is mining drops, so there is no next channel now.")]
     MiningDrops,
-    /// A manual idle switch found no online channel in the list.
-    #[error("No channel in the idle list is online.")]
+    /// A move to the next idle channel found no other one live.
+    #[error("No other channel on your list is live.")]
     NoIdleChannelOnline,
     /// A settings patch value out of range. The text names the field and the range.
     #[error("{0}")]

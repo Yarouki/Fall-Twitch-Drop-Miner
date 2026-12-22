@@ -89,8 +89,16 @@ pub enum BetStrategy {
 pub struct PointsSettings {
     /// Claim bonus chests (user topic plus the ChannelPointsContext poll).
     pub claim_chests: bool,
-    /// Lowercase logins, in priority order, watched when no campaign can be mined.
+    /// Lowercase logins, in priority order, watched when no campaign can be mined, and ahead of
+    /// every drop while `points_first` is on.
     pub idle_channels: Vec<String>,
+    /// Channel points come before drops: the idle channels are watched whenever one is live.
+    pub points_first: bool,
+    /// With `points_first`, whether drops are mined while none of the idle channels is live.
+    pub drops_while_offline: bool,
+    /// The idle channels that come before drops even without `points_first`. Always a part of
+    /// `idle_channels`.
+    pub before_drops: Vec<String>,
     /// Master switch for prediction betting.
     pub make_predictions: bool,
     pub bet_strategy: BetStrategy,
@@ -106,6 +114,9 @@ impl Default for PointsSettings {
         Self {
             claim_chests: true,
             idle_channels: Vec::new(),
+            points_first: false,
+            drops_while_offline: true,
+            before_drops: Vec::new(),
             make_predictions: false,
             bet_strategy: BetStrategy::Smart,
             bet_percentage: 5,
@@ -124,6 +135,9 @@ impl Default for PointsSettings {
 pub struct PointsSettingsPatch {
     pub claim_chests: Option<bool>,
     pub idle_channels: Option<Vec<String>>,
+    pub points_first: Option<bool>,
+    pub drops_while_offline: Option<bool>,
+    pub before_drops: Option<Vec<String>>,
     pub make_predictions: Option<bool>,
     pub bet_strategy: Option<String>,
     pub bet_percentage: Option<i64>,

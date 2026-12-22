@@ -7,15 +7,15 @@ use chrono::{DateTime, Utc};
 use fall_model::campaign::REWARD_SEPARATOR;
 use fall_model::dto::{
     CampaignState, CampaignView, CampaignsResponse, ChannelBalanceView, ChannelBalancesResponse, ChannelGameView,
-    ChannelView, ChestView, ClaimView, ClaimsResponse, GameView, GamesResponse, IdleChannelView, OpenPredictionView,
-    PointsChannelView, PointsStatus, QueueEntry, SignInInfo, Status, WatchMode,
+    ChannelView, ChestView, ClaimView, ClaimsResponse, DropAtRisk, GameView, GamesResponse, IdleChannelView,
+    OpenPredictionView, PointsChannelView, PointsStatus, QueueEntry, SignInInfo, Status, WatchMode, WatchReason,
 };
 use fall_model::points::BalanceRecord;
 use fall_model::store::{ClaimCounts, ClaimRecord};
 use fall_model::{Campaign, Drop, Game};
 
 use crate::claims::reward_image;
-use crate::consts::QUEUE_PREVIEW;
+use crate::consts::{QUEUE_PREVIEW, RISK_WINDOW};
 use crate::ranking::queue_priority_rank;
 use crate::rules;
 use crate::snapshot::Snapshot;
@@ -24,19 +24,20 @@ use crate::snapshot::Snapshot;
 pub fn status(snapshot: &Snapshot, counts: ClaimCounts, now: DateTime<Utc>) -> Status {
     let identity = snapshot.identity.clone().unwrap_or_default();
     let (queue, queue_total) = queue(snapshot);
+    let for_points = for_points(snapshot);
     Status {
         state: snapshot.state,
         detail: snapshot.detail.clone(),
         login: identity.login,
         user_id: identity.user_id,
         channel: snapshot.channel.clone(),
-        campaign: snapshot.campaign.clone().map(|campaign| {
+        campaign: snapshot.campaign.clone().filter(|_| !for_points).map(|campaign| {
             let finishable = rules::campaign_finishable(&campaign, now);
             CampaignState { campaign, finishable }
         }),
         // A pause and a failed beat forget the drop and keep the campaign. The page goes on showing
         // the drop that comes next then, instead of a campaign with nothing left to earn.
-        drop: snapshot.drop.clone().or_else(|| next_earnable(snapshot, now)),
+        drop: snapshot.drop.clone().or_else(|| next_earnable(snapshot, now)).filter(|_| !for_points),
         queue,
         queue_total,
         hold_reason: snapshot.hold_reason,
@@ -51,7 +52,46 @@ pub fn status(snapshot: &Snapshot, counts: ClaimCounts, now: DateTime<Utc>) -> S
         settings: snapshot.settings.clone(),
         channels: channel_views(snapshot),
         watch_mode: snapshot.watch_mode,
+        watch_reason: snapshot.watch_reason,
+        points_first: snapshot.points_settings.points_first,
+        drop_at_risk: drop_at_risk(snapshot, now),
     }
+}
+
+/// Fall collects points or waits to. The engine knows which campaign comes next all the time; the
+/// page shows one as being earned only while this is false.
+fn for_points(snapshot: &Snapshot) -> bool {
+    snapshot.watch_mode == WatchMode::Points
+        || snapshot.watch_reason == WatchReason::Waiting
+        || snapshot.stopped && snapshot.points_settings.points_first
+}
+
+/// While points come before drops: the drop that has to be started first to be finished, when that
+/// is within [`RISK_WINDOW`]. Only drops the person would miss count: of the campaign that is
+/// next, of a game on the priority list, or with minutes on them already.
+fn drop_at_risk(snapshot: &Snapshot, now: DateTime<Utc>) -> Option<DropAtRisk> {
+    let points_ahead = matches!(
+        snapshot.watch_reason,
+        WatchReason::ByHand | WatchReason::BeforeDrops | WatchReason::PointsFirst | WatchReason::Waiting
+    );
+    if !points_ahead {
+        return None;
+    }
+    let next = snapshot.campaign.as_ref().map(|campaign| campaign.id.as_str());
+    let ranked = snapshot.ranked.iter().filter_map(|id| find(snapshot, id)).filter(|c| rules::can_earn(c, now));
+    ranked
+        .flat_map(|campaign| campaign.drops.iter().map(move |drop| (campaign, drop)))
+        .filter(|(_, drop)| drop.starts_at <= now && !rules::drop_done(drop) && rules::drop_remaining(drop) > 0)
+        .filter(|(campaign, drop)| rules::drop_finishable(campaign, drop, now))
+        .filter(|(campaign, drop)| {
+            next == Some(campaign.id.as_str())
+                || drop.current_minutes > 0
+                || queue_priority_rank(&snapshot.settings.priority, &campaign.game.name) > 0
+        })
+        .map(|(campaign, drop)| (rules::slack(campaign, drop, now), drop))
+        .filter(|(slack, _)| *slack < RISK_WINDOW)
+        .min_by_key(|(slack, _)| *slack)
+        .map(|(slack, drop)| DropAtRisk { drop: drop.clone(), switch_by: now + slack })
 }
 
 /// `get_sign_in`: whether a token is stored, since when, and whether Twitch refused it.
@@ -86,6 +126,7 @@ pub fn queue(snapshot: &Snapshot) -> (Vec<QueueEntry>, i64) {
         }
     }
     let total = games.len() as i64;
+    let for_points = for_points(snapshot);
     let rows = games.iter().take(QUEUE_PREVIEW).map(|game| {
         let campaign = game.iter().find(|c| mining == Some(c.id.as_str())).unwrap_or(&game[0]);
         QueueEntry {
@@ -99,7 +140,7 @@ pub fn queue(snapshot: &Snapshot) -> (Vec<QueueEntry>, i64) {
             remaining_minutes: rules::campaign_remaining(campaign),
             slack_minutes: rules::tightest_slack(campaign, at).map(|slack| slack.num_minutes()),
             priority_rank: queue_priority_rank(&snapshot.settings.priority, &campaign.game.name),
-            mining: mining == Some(campaign.id.as_str()),
+            mining: mining == Some(campaign.id.as_str()) && !for_points,
             manual: snapshot.manual_campaign.as_deref() == Some(campaign.id.as_str()),
         }
     });

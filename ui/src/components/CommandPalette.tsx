@@ -53,6 +53,19 @@ function Palette({ onClose }: { onClose: () => void }) {
             ? { value: 'start', icon: 'play', label: t('player.resume'), run: api.start }
             : { value: 'stop', icon: 'pause', label: t('player.pause'), run: api.stop },
         { value: 'reload', icon: 'refresh', label: t('player.reload'), run: api.refresh },
+        status?.points_first
+            ? {
+                  value: 'drops-first',
+                  icon: 'drops',
+                  label: t('command.dropsFirst'),
+                  run: () => api.updatePointsSettings({ points_first: false }),
+              }
+            : {
+                  value: 'points-first',
+                  icon: 'points',
+                  label: t('command.pointsFirst'),
+                  run: () => api.updatePointsSettings({ points_first: true }),
+              },
         ...(status?.watch_mode === 'points'
             ? [{ value: 'next', icon: 'next' as const, label: t('points.nextIdle'), run: api.nextIdleChannel }]
             : []),

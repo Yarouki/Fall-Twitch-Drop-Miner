@@ -38,6 +38,7 @@ const states: { state: DropState; words: MessageKey }[] = [
 
 const marks: { icon: IconName; name: MessageKey; words: MessageKey }[] = [
     { icon: 'pin', name: 'help.pin', words: 'help.pinHint' },
+    { icon: 'beforeDrops', name: 'help.star', words: 'help.starHint' },
     { icon: 'chest', name: 'help.chest', words: 'help.chestHint' },
     { icon: 'streak', name: 'points.streak', words: 'help.streakHint' },
 ];
@@ -49,6 +50,8 @@ const dots: { look: string; words: MessageKey }[] = [
 ];
 
 const choices: { title: MessageKey; words: MessageKey }[] = [
+    { title: 'help.first', words: 'help.firstHint' },
+    { title: 'help.stream', words: 'help.streamHint' },
     { title: 'help.whichGame', words: 'help.whichGameHint' },
     { title: 'help.whichChannel', words: 'help.whichChannelHint' },
     { title: 'help.nothing', words: 'help.nothingHint' },

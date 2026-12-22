@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use chrono::{DateTime, Utc};
 use fall_engine::{Snapshot, rules};
 use fall_model::Drop;
-use fall_model::dto::{MinerState, WatchMode};
+use fall_model::dto::{MinerState, WatchMode, WatchReason};
 use fall_model::time::is_unset;
 use tauri::image::Image;
 use tauri::menu::MenuItem;
@@ -101,6 +101,8 @@ fn waiting(snapshot: &Snapshot, game: &str) -> String {
         "connecting to Twitch"
     } else if is_unset(snapshot.last_refresh) {
         "reading the drop campaigns"
+    } else if snapshot.watch_reason == WatchReason::Waiting {
+        "none of your channels is live"
     } else if !game.is_empty() {
         return tooltip("no live channel for ", game, " yet");
     } else {

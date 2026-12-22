@@ -47,6 +47,8 @@ pub fn run() {
             commands::points::get_balance_history,
             commands::points::get_predictions,
             commands::points::next_idle_channel,
+            commands::points::watch_for_points,
+            commands::points::back_to_drops,
             commands::points::get_followed_channels,
         ])
         .build(tauri::generate_context!());

@@ -99,6 +99,20 @@ pub async fn next_idle_channel(state: State<'_, AppState>) -> CommandResult<Acti
     Ok(ActionResult::OK)
 }
 
+/// Watches a channel for its points, ahead of every drop, until its stream ends.
+#[tauri::command]
+pub async fn watch_for_points(state: State<'_, AppState>, login: String) -> CommandResult<ActionResult> {
+    state.engine.watch_for_points(login).await.map_err(message)?;
+    Ok(ActionResult::OK)
+}
+
+/// Leaves the points channel that comes before drops.
+#[tauri::command]
+pub async fn back_to_drops(state: State<'_, AppState>) -> CommandResult<ActionResult> {
+    state.engine.back_to_drops().await.map_err(message)?;
+    Ok(ActionResult::OK)
+}
+
 /// The channels the account follows, for the idle list picker.
 #[tauri::command]
 pub async fn get_followed_channels(state: State<'_, AppState>) -> CommandResult<FollowedChannelsResponse> {

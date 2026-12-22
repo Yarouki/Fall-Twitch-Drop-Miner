@@ -9,7 +9,9 @@ use fall_model::{FallError, LogLevel, PubSubEvent, Result, WatchBeat, WatchTarge
 use fall_points::PointsAction;
 
 use super::{Actor, JobKind, store_call};
-use crate::consts::{CLAIM_BEAT_DELAY, HEARTBEAT_GAP, IDLE_STALE_AFTER};
+use crate::ahead;
+use crate::command::Reply;
+use crate::consts::{CLAIM_BEAT_DELAY, HEARTBEAT_GAP, IDLE_STALE_AFTER, REFUSED_COOLDOWN};
 use crate::events::{self, Effect};
 use crate::jobs::idle::{self, IdleAnswer, IdlePurpose};
 use crate::jobs::points::{self as points_jobs, PointsJobOutcome};
@@ -154,6 +156,9 @@ impl Actor {
                 self.log(LogLevel::Warning, format!("could not delete the notification: {error}"));
             }
             JobResult::IdleChecked { purpose: IdlePurpose::Next, outcome, .. } => self.on_idle_next(outcome),
+            JobResult::IdleChecked { purpose: IdlePurpose::ByHand { login }, outcome, .. } => {
+                self.on_started_by_hand(&login, outcome);
+            }
             JobResult::IdleChecked { outcome, .. } => self.on_idle_stale(outcome),
             JobResult::Points { outcome, .. } => self.on_points_job(outcome).await,
             JobResult::BetDue { event_id, .. } => {
@@ -202,14 +207,14 @@ impl Actor {
             }
             Err(error) => {
                 self.log(LogLevel::Call, format!("watch payload for {name} failed while the miner was busy: {error}"));
-                self.note_idle_failure();
+                self.note_idle_failure(&error);
             }
         }
     }
 
     /// An idle beat failed: after `IDLE_STALE_AFTER` of failures one stream check decides
     /// whether the idle list is walked again. This is the backup for a missed stream-down event.
-    pub(super) fn note_idle_failure(&mut self) {
+    pub(super) fn note_idle_failure(&mut self, error: &FallError) {
         let now = self.now();
         let Some(watch) = self.state.watch.as_ref().filter(|w| w.mode == WatchMode::Points) else { return };
         let since = *self.state.idle.failing_since.get_or_insert(now);
@@ -219,7 +224,9 @@ impl Actor {
         let Some(api) = self.state.session.as_ref().map(|s| s.api.clone()) else { return };
         let logins = vec![watch.channel.login.to_lowercase()];
         self.state.idle.failing_since = None;
-        self.stale_check = logins.first().cloned();
+        // A beat lost on the way says nothing about the channel. Only Twitch's own answer does.
+        let refused = matches!(error, FallError::Playlist(_));
+        self.stale_check = logins.first().map(|login| (login.clone(), refused));
         let generation = self.state.generation;
         self.spawn_job(JobKind::IdleStale, async move {
             JobResult::IdleChecked { generation, purpose: IdlePurpose::Stale, outcome: idle::check(api, logins).await }
@@ -227,7 +234,7 @@ impl Actor {
     }
 
     fn on_idle_stale(&mut self, outcome: Result<IdleAnswer>) {
-        let Some(asked) = self.stale_check.take() else { return };
+        let Some((asked, refused)) = self.stale_check.take() else { return };
         let Some(watch) = self.state.watch.clone().filter(|w| w.mode == WatchMode::Points) else { return };
         let login = watch.channel.login.to_lowercase();
         // The watch moved on while the check ran: the answer is about another channel.
@@ -238,20 +245,60 @@ impl Actor {
             Err(error) => {
                 self.log(LogLevel::Warning, format!("stream check for {} failed: {error}", watch.channel.display_name));
             }
-            Ok(answer) if answer.get(&login).is_some_and(|c| c.online) => {}
+            Ok(answer) if answer.get(&login).is_some_and(|c| c.online) => {
+                let now = self.now();
+                if refused && ahead::holds(&self.state, now) {
+                    // Between drops there is nothing better to do than to go on trying. Here a drop
+                    // or another channel waits.
+                    let name = &watch.channel.display_name;
+                    self.log(LogLevel::Warning, format!("{name} is live but takes no watch beats, leaving it for now"));
+                    ahead::set_behind(&mut self.state, &login, REFUSED_COOLDOWN, now);
+                    self.state.watch = None;
+                    self.state.idle.last_ahead_check = None;
+                    self.kick();
+                }
+            }
             Ok(_) => {
-                self.log(LogLevel::Info, format!("{} is offline, walking the idle list", watch.channel.display_name));
+                self.log(LogLevel::Info, format!("{} is offline", watch.channel.display_name));
                 self.state.idle.online.insert(login, false);
                 self.state.watch = None;
                 self.state.idle.last_walk = None;
+                self.state.idle.last_ahead_check = None;
                 self.kick();
             }
         }
     }
 
+    /// Who waits for the move `purpose`. An answer to a move that a later one replaced is for nobody.
+    fn take_points_move(&mut self, purpose: &IdlePurpose) -> Option<Reply<()>> {
+        let (_, reply) = self.pending_points_move.take_if(|(pending, _)| pending == purpose)?;
+        self.points_move_job = None;
+        Some(reply)
+    }
+
+    /// A person's stream is live or it is not. A live one also ends a pause.
+    fn on_started_by_hand(&mut self, login: &str, outcome: Result<IdleAnswer>) {
+        let Some(reply) = self.take_points_move(&IdlePurpose::ByHand { login: login.to_owned() }) else { return };
+        let channel = match outcome {
+            Ok(mut answer) => answer.remove(login).filter(|channel| channel.online).ok_or(FallError::ChannelOffline),
+            Err(error) => Err(error),
+        };
+        let result = channel.and_then(|channel| {
+            if self.state.stopped {
+                self.start()?;
+            }
+            self.log(LogLevel::Info, format!("{} was started by hand", channel.display_name));
+            self.state.idle.online.insert(login.to_owned(), true);
+            ahead::start_by_hand(&mut self.state, &channel);
+            self.watch_idle(channel);
+            self.kick();
+            Ok(())
+        });
+        let _ = reply.send(result);
+    }
+
     fn on_idle_next(&mut self, outcome: Result<IdleAnswer>) {
-        self.idle_next_job = None;
-        let Some(reply) = self.pending_next_idle.take() else { return };
+        let Some(reply) = self.take_points_move(&IdlePurpose::Next) else { return };
         let answer = match outcome {
             Ok(answer) => answer,
             Err(error) => {
@@ -269,6 +316,15 @@ impl Actor {
             self.state.watch.as_ref().filter(|w| w.mode == WatchMode::Points).map(|w| w.channel.login.to_lowercase());
         match fall_points::idle::next_online(&list, current.as_deref(), &answer) {
             Some(channel) => {
+                // On the list itself the move holds until the stream ends. A channel that is
+                // ahead of the drop for another reason hands that place on.
+                let now = self.now();
+                if ahead::holds(&self.state, now) && !self.state.points_settings.points_first {
+                    ahead::leave_for_drops(&mut self.state);
+                    ahead::start_by_hand(&mut self.state, &channel);
+                } else {
+                    self.state.idle.pick = None;
+                }
                 self.watch_idle(channel);
                 self.state.idle.manual_pick = true;
                 self.state.idle.last_walk = Some(self.now());

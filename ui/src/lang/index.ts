@@ -48,6 +48,8 @@ export const en = {
     'command.go': 'Pages',
     'command.games': 'Games with drops',
     'command.actions': 'Actions',
+    'command.pointsFirst': 'Put channel points first',
+    'command.dropsFirst': 'Put drops first',
 
     'account.menu': 'Account of {name}',
     'account.openChannel': 'Open your channel',
@@ -84,13 +86,33 @@ export const en = {
     'now.viewersOne': '{count} viewer',
     'now.emptyTitle': 'Nothing to earn right now',
     'now.emptyHint': 'No running campaign fits your settings. Fall checks again every minute.',
-    'now.emptyIdle': 'Add idle channels under Points to collect points meanwhile.',
+    'now.emptyIdle': 'Add channels under Points to collect points meanwhile.',
     'now.errorTitle': 'Something went wrong',
     'now.errorHint': 'Fall tries again by itself.',
     'now.fetchingTitle': 'Reading your campaigns',
     'now.fetchingHint': 'Twitch takes a few seconds to answer.',
+    'now.waitingTitle': 'None of your channels is live',
+    'now.waitingHint':
+        'Fall watches the first one that goes live. Drops wait until then, because you turned them off for this time in Settings.',
     'now.pausedTitle': 'Paused',
     'now.pausedHint': 'Fall watches nothing until you resume.',
+
+    'first.label': 'What comes first',
+    'first.drops': 'Drops',
+    'first.points': 'Points',
+    'first.dropsLine': 'Fall earns drops first.',
+    'first.pointsLine': 'Fall collects channel points first, from the top of your list.',
+    'first.idle': 'No drop can be earned right now, so Fall collects points.',
+    'first.started': 'You started this stream.',
+    'first.byHand': 'You started this stream. Drops go on when it ends.',
+    'first.byHandList': 'You started this stream. Your list goes on when it ends.',
+    'first.beforeDrops': '{name} comes before drops. They go on when the stream ends.',
+    'first.gap': 'None of your channels is live, so Fall earns drops meanwhile.',
+    'first.noneLive': 'None of your channels is live.',
+    'first.dropByHand': 'You sent Fall to this drop channel. Points go on after it.',
+    'first.noList': 'Your list is empty.',
+    'first.choose': 'Choose channels',
+    'first.back': 'Back to drops',
 
     'timeline.at': 'After {time} of watching',
 
@@ -112,6 +134,7 @@ export const en = {
         'This player is not signed in, so it does not disturb the drop. The stream stops when you leave this page.',
 
     'hint.endsSoon': '{name} ({game}) ends in {time}. The next drop needs {need}.',
+    'hint.atRisk': '{name} ({game}) is lost unless Fall goes back to drops by {time}.',
     'hint.unlinked': '{game} has drops you cannot earn until you link your game account.',
 
     'queue.title': 'Queue',
@@ -252,7 +275,7 @@ export const en = {
     'points.streakToday': 'Streak counted today',
     'points.openPrediction': 'Open prediction',
     'points.betAt': 'Bet at {time}',
-    'points.nextIdle': 'Next idle channel',
+    'points.nextIdle': 'Next channel',
     'points.nextIdleHint': 'Watches the next one on your list that is live.',
     'points.history': 'Balance over time',
     'points.historyEmpty': 'Nothing recorded in this time.',
@@ -265,10 +288,20 @@ export const en = {
     'points.claimChests': 'Claim bonus chests',
     'points.claimChestsHint': 'Fall claims the chest on the channel it watches as soon as it appears.',
 
-    'idle.title': 'Idle channels',
-    'idle.hint': 'Fall watches the first live one while there is no drop to earn.',
-    'idle.empty': 'No idle channel yet.',
-    'idle.emptyHint': 'Without one, Fall watches nothing between drops.',
+    'idle.title': 'Your channels',
+    'idle.hint':
+        'Fall watches the first live one, from top to bottom: while there is no drop to earn, or all the time when points come first.',
+    'idle.orderHint': 'Fall watches the first live one, from top to bottom.',
+    'idle.change': 'Change the list',
+    'idle.empty': 'No channel yet.',
+    'idle.emptyHint': 'Add the channels whose points you want.',
+    'idle.watch': 'Watch {name} now',
+    'idle.watchHint': 'Fall collects points there until the stream ends, even with a drop waiting.',
+    'idle.star': '{name} before drops',
+    'idle.starOn': 'Fall leaves a drop while this channel is live. Press to end that.',
+    'idle.starOff': 'Fall then leaves a drop while this channel is live.',
+    'idle.starLine':
+        'A star puts a channel before drops: while it is live, Fall leaves the drop. With points first, the order alone decides.',
     'idle.remove': 'Remove {name}',
     'idle.full': 'The list holds {count} channels at most.',
     'idle.pick': 'Channels you follow',
@@ -351,6 +384,9 @@ export const en = {
     'settings.priorityOnlyHint': 'Fall leaves every other game alone.',
     'settings.badges': 'Badges and emotes',
     'settings.badgesHint': 'Also earn campaigns whose reward is a Twitch badge or emote.',
+    'settings.fillGaps': 'Earn drops while no channel is live',
+    'settings.fillGapsHint':
+        'For the times when points come first and none of your channels is live. Turned off, Fall waits for one.',
     'settings.app': 'This app',
     'settings.autostart': 'Start with Windows',
     'settings.autostartHint': 'Fall starts in the tray and begins right away.',
@@ -413,12 +449,13 @@ export const en = {
         'Leave Fall running. It claims every reward the moment it is ready. You can close the window: Fall goes on in the tray, next to the clock.',
     'help.pages': 'The pages',
     'help.pageNow':
-        'What Fall earns right now. Press a reward on the line for its details, drag the games in the queue, or send Fall to another channel.',
+        'What Fall does right now, and the switch between drops and points. Press a reward on the line for its details, drag the games in the queue, or send Fall to another channel.',
     'help.pageDrops': 'Every campaign Twitch lists for you, the rewards Fall has claimed, and how long it watched.',
     'help.pageGames': 'Your order, the games to skip, and a search over every game on Twitch.',
-    'help.pagePoints': 'Your channel points: balances, the channels to watch between drops, and bets on predictions.',
+    'help.pagePoints': 'Your channel points: balances, the channels to collect them on, and bets on predictions.',
     'help.pageLogs': 'What Fall did, line by line.',
-    'help.pageSettings': 'How Fall chooses among the other games, starting with Windows, animations and your account.',
+    'help.pageSettings':
+        'How Fall chooses among the other games, what it does while no channel is live, starting with Windows, animations and your account.',
     'help.marks': 'What the marks mean',
     'help.markMining': 'Fall is watching for this reward now.',
     'help.markClaimed': 'It is yours.',
@@ -432,6 +469,8 @@ export const en = {
     'help.markBadgesOff': 'Rewards that are badges or emotes are turned off in Settings.',
     'help.pin': 'In your order',
     'help.pinHint': 'The game has a fixed place in the queue. Press the pin to give the place up.',
+    'help.star': 'Before drops',
+    'help.starHint': 'Fall leaves a drop while this channel is live, and goes back when the stream ends.',
     'help.chest': 'Bonus chest',
     'help.chestHint': 'Points Twitch offers every now and then while you watch. Fall claims them.',
     'help.streakHint': 'Points for watching several streams of a channel in a row.',
@@ -440,6 +479,12 @@ export const en = {
     'help.dotPaused': 'Paused',
     'help.dotProblem': 'A problem',
     'help.choices': 'How Fall chooses',
+    'help.first': 'Drops or points',
+    'help.firstHint':
+        'The switch on Now decides. With Points, Fall watches the first live channel of your list and leaves the drops alone. While none is live it earns drops, unless you turn that off in Settings. When a drop would run out of time, Now says until when you can still switch back.',
+    'help.stream': 'A stream you start yourself',
+    'help.streamHint':
+        'Press play beside a live channel under Points. Fall collects points there until the stream ends, and then goes on as before. After a short break of the stream it comes back.',
     'help.whichGame': 'Which game',
     'help.whichGameHint':
         'Your order comes first. Among the other games Fall takes the reward with the least time to spare, or the campaign that ends first. You choose between the two in Settings. A game without a live channel waits for its turn.',
@@ -447,7 +492,7 @@ export const en = {
     'help.whichChannelHint':
         'The one with the most viewers. In the middle of a reward Fall moves only when another channel has at least one and a half times as many and it has stayed 15 minutes.',
     'help.nothing': 'When there is nothing to earn',
-    'help.nothingHint': 'Fall watches the first live channel of your idle list and collects its points.',
+    'help.nothingHint': 'Fall watches the first live channel of your list under Points and collects its points.',
     'help.oneAtATime': 'One channel at a time',
     'help.oneAtATimeHint':
         'Twitch counts one campaign at a time for each account, so a second channel would bring nothing. Watching Twitch yourself with the same account can hold a reward up.',

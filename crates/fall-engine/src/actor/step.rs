@@ -24,7 +24,7 @@ use crate::jobs::{JobResult, live, pick};
 use crate::plan::{self, IDLE_NONE_ONLINE, StepPlan};
 use crate::progress::{self, PassInput, PassVerdict};
 use crate::state::Watch;
-use crate::{claims, ranking, rules};
+use crate::{ahead, claims, ranking, rules};
 
 /// The sign-out reason when Twitch answers a call with a 401.
 const TOKEN_REJECTED: &str = "Twitch rejected the token; sign in again";
@@ -39,16 +39,21 @@ impl Actor {
     pub(super) async fn on_wake(&mut self) {
         let now = self.now();
         self.drop_stale_drop_watch();
+        self.drop_stray_points_watch();
+        self.state.idle.behind_until.retain(|_, until| now < *until);
         let plan = plan::plan_step(&self.state, now);
         if plan.consumes_switch() {
             self.state.switch_requested = false;
         }
         match plan {
             StepPlan::Wait { state, detail, sleep } => {
-                // Nothing can be mined, so the drop channel and its drop are cleared.
-                if state == MinerState::Idle && self.state.watch.as_ref().is_some_and(|w| w.mode == WatchMode::Drops) {
-                    self.state.watch = None;
-                    self.state.drop_id = None;
+                // Nothing can be mined, so the drop channel, its drop and a pick by hand are over.
+                if state == MinerState::Idle {
+                    self.state.manual_channel = None;
+                    if self.state.watch.as_ref().is_some_and(|w| w.mode == WatchMode::Drops) {
+                        self.state.watch = None;
+                        self.state.drop_id = None;
+                    }
                 }
                 self.set_state(state, detail);
                 self.schedule(sleep + STEP_PAUSE);
@@ -60,6 +65,14 @@ impl Actor {
                 self.start_mine();
             }
             StepPlan::PickAnyChannel => self.start_pick(now),
+            StepPlan::AheadCheck => {
+                let asked = ahead::to_check(&self.state, now);
+                if self.state.points_settings.points_first {
+                    // The same list, so the idle branch has nothing left to ask.
+                    self.state.idle.last_walk = Some(now);
+                }
+                self.start_idle_check(IdlePurpose::Ahead { asked: asked.clone() }, asked);
+            }
             StepPlan::IdleWalk => {
                 self.state.idle.last_walk = Some(now);
                 let logins = self.state.points_settings.idle_channels.clone();
@@ -67,9 +80,8 @@ impl Actor {
             }
             StepPlan::IdleUpgradeCheck => {
                 self.state.idle.last_upgrade_check = Some(now);
-                let current = self.state.watch.as_ref().map(|w| w.channel.login.to_lowercase()).unwrap_or_default();
-                let logins = fall_points::idle::logins_above(&self.state.points_settings.idle_channels, &current);
-                self.start_idle_check(IdlePurpose::Upgrade, logins);
+                let asked = ahead::to_look_up(&self.state, now);
+                self.start_idle_check(IdlePurpose::Upgrade { asked: asked.clone() }, asked);
             }
             StepPlan::IdleBeat => self.start_idle_beat(now),
         }
@@ -85,6 +97,17 @@ impl Actor {
         if is_drop_watch && !campaign_known {
             self.state.watch = None;
             self.state.drop_id = None;
+        }
+    }
+
+    /// A points channel that is neither on the list nor started by hand any more gets no more
+    /// beats: the person removed it, or went back to drops.
+    fn drop_stray_points_watch(&mut self) {
+        let Some(watch) = self.state.watch.as_ref().filter(|w| w.mode == WatchMode::Points) else { return };
+        let login = watch.channel.login.to_lowercase();
+        let picked = self.state.idle.pick.as_ref().is_some_and(|pick| pick.login == login);
+        if !picked && !self.state.points_settings.idle_channels.contains(&login) {
+            self.state.watch = None;
         }
     }
 
@@ -178,10 +201,7 @@ impl Actor {
         let (Some(api), Some(watch)) = (self.api(), self.state.watch.clone()) else {
             return self.schedule(STEP_PAUSE);
         };
-        self.set_state(
-            MinerState::Watching,
-            format!("idle watching {} for channel points", watch.channel.display_name),
-        );
+        self.set_state(MinerState::Watching, format!("watching {} for channel points", watch.channel.display_name));
         if let Some(wait) = self.filler_wait(&watch.channel.id) {
             return self.schedule(wait);
         }
@@ -295,6 +315,10 @@ impl Actor {
             },
             JobResult::Mined { outcome, .. } => self.on_mined(outcome).await,
             JobResult::Picked { outcome, .. } => self.on_picked(outcome).await,
+            JobResult::IdleChecked { purpose: IdlePurpose::Ahead { asked }, outcome, .. } => match outcome {
+                Err(FallError::Unauthorized) => self.fail(FallError::Unauthorized).await,
+                outcome => self.on_ahead_answer(&asked, outcome),
+            },
             JobResult::IdleChecked { purpose, outcome, .. } => match outcome {
                 Ok(answer) => self.on_idle_answer(purpose, answer),
                 Err(error) => self.fail(error).await,
@@ -308,7 +332,8 @@ impl Actor {
         self.state.beat_in_flight = false;
         self.report_segment_hosts();
         let now = self.now();
-        let Some(watch) = self.state.watch.clone().filter(|w| w.channel.id == outcome.channel_id) else {
+        let mined = |w: &Watch| w.mode == WatchMode::Drops && w.channel.id == outcome.channel_id;
+        let Some(watch) = self.state.watch.clone().filter(mined) else {
             // The channel changed while the pass ran (a manual switch): the next step decides.
             return self.schedule(STEP_PAUSE);
         };
@@ -385,6 +410,11 @@ impl Actor {
 
     async fn on_picked(&mut self, outcome: Result<Option<(Channel, String)>>) {
         match outcome {
+            // A person started a stream while the search ran.
+            Ok(Some(_)) if ahead::holds(&self.state, self.now()) => {
+                self.state.failures = 0;
+                self.schedule(STEP_PAUSE);
+            }
             Ok(Some((channel, campaign_id))) => {
                 self.state.failures = 0;
                 let now = self.now();
@@ -393,6 +423,7 @@ impl Actor {
             }
             Ok(None) => {
                 self.state.failures = 0;
+                self.state.manual_channel = None;
                 if self.state.watch.as_ref().is_some_and(|w| w.mode == WatchMode::Drops) {
                     self.state.watch = None;
                 }
@@ -417,6 +448,42 @@ impl Actor {
         }
     }
 
+    /// Which of the channels that come before drops are live. A failed check costs the drop
+    /// nothing: it goes on until the next one.
+    fn on_ahead_answer(&mut self, asked: &[String], outcome: Result<IdleAnswer>) {
+        let now = self.now();
+        // A change of the channels while the check ran makes the next step ask again.
+        if asked == ahead::to_check(&self.state, now) {
+            self.state.idle.last_ahead_check = Some(now);
+        }
+        match outcome {
+            Err(error) => {
+                self.log(LogLevel::Warning, format!("could not check which of your channels are live: {error}"));
+            }
+            Ok(answer) => {
+                self.note_points_answer(asked, &answer);
+                let list = ahead::candidates(&self.state, now);
+                if !ahead::holds(&self.state, now)
+                    && let Some(channel) = fall_points::idle::first_online(&list, &answer)
+                {
+                    // The miner leaves the drop channel a person picked, so that pick is over.
+                    self.state.manual_channel = None;
+                    self.watch_idle(channel);
+                }
+            }
+        }
+        self.schedule(STEP_PAUSE);
+    }
+
+    /// Records what a check saw of the `asked` logins.
+    fn note_points_answer(&mut self, asked: &[String], answer: &IdleAnswer) {
+        self.note_idle_online(asked, answer);
+        let now = self.now();
+        if let Some(line) = ahead::note_answer(&mut self.state, asked, answer, now) {
+            self.log(LogLevel::Info, line);
+        }
+    }
+
     fn on_idle_answer(&mut self, purpose: IdlePurpose, answer: IdleAnswer) {
         self.state.failures = 0;
         let list = self.state.points_settings.idle_channels.clone();
@@ -425,19 +492,20 @@ impl Actor {
             _ if self.state.watch.as_ref().is_some_and(|w| w.mode == WatchMode::Drops) => {
                 self.schedule(STEP_PAUSE);
             }
-            IdlePurpose::Upgrade => {
-                let current = self.state.watch.as_ref().map(|w| w.channel.login.to_lowercase()).unwrap_or_default();
-                let above = fall_points::idle::logins_above(&list, &current);
-                self.note_idle_online(&above, &answer);
+            IdlePurpose::Upgrade { asked } => {
+                self.note_points_answer(&asked, &answer);
+                let above = ahead::above(&self.state, self.now());
                 if let Some(channel) = fall_points::idle::first_online(&above, &answer) {
                     self.log(
                         LogLevel::Info,
-                        format!("{} is online and ranks higher in the idle list, moving there", channel.display_name),
+                        format!("{} is live and ranks higher on your list, moving there", channel.display_name),
                     );
                     self.watch_idle(channel);
                 }
                 self.schedule(STEP_PAUSE);
             }
+            // A person started a stream while the walk ran.
+            _ if ahead::holds(&self.state, self.now()) => self.schedule(STEP_PAUSE),
             _ => {
                 self.note_idle_online(&list, &answer);
                 match fall_points::idle::first_online(&list, &answer) {
@@ -462,9 +530,9 @@ impl Actor {
         }
     }
 
-    /// Watches an idle-list channel for channel points.
+    /// Watches a channel for channel points.
     pub(super) fn watch_idle(&mut self, channel: Channel) {
-        let detail = format!("idle watching {} for channel points", channel.display_name);
+        let detail = format!("watching {} for channel points", channel.display_name);
         self.log(LogLevel::Info, detail.clone());
         self.set_state(MinerState::Watching, detail);
         self.state.idle.manual_pick = false;
@@ -487,7 +555,7 @@ impl Actor {
             }
             Err(error) => {
                 self.log(LogLevel::Warning, format!("watch heartbeat failed for {name}: {error}"));
-                self.note_idle_failure();
+                self.note_idle_failure(&error);
             }
         }
         self.schedule_next_beat();
@@ -572,7 +640,9 @@ impl Actor {
         // A refresh asked for while this one ran still happens on the next step.
         self.state.last_refresh = if self.refresh_requested { fall_model::time::zero_time() } else { now };
         self.state.last_error.clear();
-        self.state.detail = detail;
+        if self.state.watch.as_ref().is_none_or(|w| w.mode != WatchMode::Points) {
+            self.state.detail = detail;
+        }
         self.log(LogLevel::Info, line);
     }
 

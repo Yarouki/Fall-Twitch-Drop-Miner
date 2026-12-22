@@ -140,6 +140,31 @@ export interface QueueEntry {
 /** What the one watched channel is watched for. */
 export type WatchMode = 'none' | 'drops' | 'points';
 
+/** Why a channel is watched for its points, or why Fall earns drops although
+ *  points come first. "" while drops are earned as usual. */
+export type WatchReason =
+    | ''
+    /** Points: there is no drop to earn. */
+    | 'idle'
+    /** Points: a person started this stream. */
+    | 'by_hand'
+    /** Points: the channel wears the star. */
+    | 'before_drops'
+    /** Points: they come first. */
+    | 'points_first'
+    /** Points come first and no channel is live, so Fall earns drops. */
+    | 'gap'
+    /** The same, but drops are off for that time. */
+    | 'waiting'
+    /** Points come first and a person sent Fall to a drop channel. */
+    | 'drop_by_hand';
+
+/** A drop that is lost unless Fall starts on it in time. */
+export interface DropAtRisk {
+    drop: Drop;
+    switch_by: string;
+}
+
 export interface Status {
     state: string;
     detail: string;
@@ -165,6 +190,11 @@ export interface Status {
     settings: Settings;
     channels: ChannelView[];
     watch_mode: WatchMode;
+    watch_reason: WatchReason;
+    /** Channel points come before drops. */
+    points_first: boolean;
+    /** The drop that runs out of time first while points come before it. */
+    drop_at_risk: DropAtRisk | null;
 }
 
 export interface Claim {
@@ -239,6 +269,11 @@ export interface PointsSettings {
     claim_chests: boolean;
     /** Lowercase logins, in priority order. */
     idle_channels: string[];
+    points_first: boolean;
+    /** While points come first and no channel is live: earn drops, or wait. */
+    drops_while_offline: boolean;
+    /** The logins of the list that come before drops all the time. */
+    before_drops: string[];
     make_predictions: boolean;
     bet_strategy: BetStrategy;
     bet_percentage: number;
@@ -373,6 +408,7 @@ export interface PredictionRecord {
 /** The props the settings page renders with. */
 export interface SettingsPage {
     settings: Settings;
+    points: PointsSettings;
     login: string;
     signIn: SignInInfo;
     /** Whether Windows starts Fall at sign-in, read from the registry. */
@@ -442,14 +478,15 @@ export const api = {
     profile: () => call<Profile>('get_profile'),
     logout: () => call<SignOutResult>('twitch_sign_out'),
     settingsPage: async (): Promise<SettingsPage> => {
-        const [settings, status, signIn, autostart] = await Promise.all([
+        const [settings, points, status, signIn, autostart] = await Promise.all([
             api.settings(),
+            api.pointsSettings(),
             api.status(),
             api.signIn(),
             api.autostart(),
         ]);
 
-        return { settings, login: status.login, signIn, autostart };
+        return { settings, points, login: status.login, signIn, autostart };
     },
     /** The newest released version, or null when there is none. */
     latestVersion: () => call<string | null>('get_latest_version'),
@@ -465,5 +502,9 @@ export const api = {
         call<{ channel_id: string; points: BalancePoint[] }>('get_balance_history', { channelId, days }),
     predictions: (limit = 100) => call<{ predictions: PredictionRecord[] }>('get_predictions', { limit }),
     nextIdleChannel: () => call<Ok>('next_idle_channel'),
+    /** Watches a live channel for its points until its stream ends. */
+    watchForPoints: (login: string) => call<Ok>('watch_for_points', { login }),
+    /** Leaves the points channel that comes before drops. */
+    backToDrops: () => call<Ok>('back_to_drops'),
     followedChannels: () => call<{ channels: FollowedChannel[] }>('get_followed_channels'),
 };

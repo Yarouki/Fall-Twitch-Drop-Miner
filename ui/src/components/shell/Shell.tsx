@@ -69,7 +69,7 @@ export default function Shell({ children }: { children: ReactNode }) {
                 </main>
 
                 <AnimatePresence>
-                    {!onNow && status && (status.campaign || status.channel) ? (
+                    {!onNow && status && (status.campaign || status.channel || status.stopped) ? (
                         <MiniPlayer key="player" status={status} />
                     ) : null}
                 </AnimatePresence>

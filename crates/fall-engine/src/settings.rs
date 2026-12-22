@@ -87,7 +87,7 @@ pub fn clean_names(names: Vec<String>) -> Vec<String> {
 
 /// Merges a points patch: ranges from `fall_model::settings`, strategy one of the five wire
 /// names, idle logins lowercased and checked with [`normalize_login`], deduplicated, at most
-/// `IDLE_CHANNELS_MAX`.
+/// `IDLE_CHANNELS_MAX`. Only channels on the idle list keep a mark in `before_drops`.
 pub fn apply_points_patch(current: &PointsSettings, patch: PointsSettingsPatch) -> Result<PointsSettings> {
     let mut next = current.clone();
     if let Some(value) = patch.claim_chests {
@@ -123,6 +123,17 @@ pub fn apply_points_patch(current: &PointsSettings, patch: PointsSettingsPatch) 
     if let Some(list) = patch.idle_channels {
         next.idle_channels = clean_idle_list(list)?;
     }
+    if let Some(value) = patch.points_first {
+        next.points_first = value;
+    }
+    if let Some(value) = patch.drops_while_offline {
+        next.drops_while_offline = value;
+    }
+    if let Some(list) = patch.before_drops {
+        next.before_drops = clean_idle_list(list)?;
+    }
+    // A mark belongs to its place on the list and goes with it.
+    next.before_drops.retain(|login| next.idle_channels.contains(login));
     Ok(next)
 }
 

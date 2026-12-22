@@ -27,6 +27,7 @@ use crate::command::{Command, EngineHandle, Reply};
 use crate::consts::{QUEUE_CAPACITY, STORE_TIMEOUT, TICK_INTERVAL};
 use crate::deps::EngineDeps;
 use crate::jobs::JobResult;
+use crate::jobs::idle::IdlePurpose;
 use crate::snapshot::Snapshot;
 use crate::state::EngineState;
 use crate::topics;
@@ -61,7 +62,7 @@ pub(crate) enum JobKind {
     WebsocketClaim,
     Notification,
     Session,
-    IdleNext,
+    PointsMove,
     IdleStale,
     Points,
     BetTimer,
@@ -77,7 +78,7 @@ impl JobKind {
             Self::WebsocketClaim => "drop claim",
             Self::Notification => "notification delete",
             Self::Session => "session",
-            Self::IdleNext => "idle switch",
+            Self::PointsMove => "channel move",
             Self::IdleStale => "idle stream check",
             Self::Points => "channel points",
             Self::BetTimer => "bet timer",
@@ -124,10 +125,12 @@ pub(crate) struct Actor {
     bet_timers: HashMap<String, AbortHandle>,
     /// Stream-up confirmations by channel; aborted once the pending entry is gone.
     confirm_jobs: HashMap<String, AbortHandle>,
-    pending_next_idle: Option<Reply<()>>,
-    idle_next_job: Option<AbortHandle>,
-    /// The login the running stale check asked about; its answer only counts for it.
-    stale_check: Option<String>,
+    /// Who waits for which move to another points channel, and the check it needs.
+    pending_points_move: Option<(IdlePurpose, Reply<()>)>,
+    points_move_job: Option<AbortHandle>,
+    /// The login the running stale check asked about, whose answer only counts for it, and whether
+    /// Twitch refused the beats rather than the network losing them.
+    stale_check: Option<(String, bool)>,
     /// A gap filler beat is in flight (kept apart from the step's own beat).
     filler_in_flight: bool,
     /// When the last gap filler beat started and for which channel: the step's next beat on
@@ -213,8 +216,8 @@ impl Actor {
             claim_beat: None,
             bet_timers: HashMap::new(),
             confirm_jobs: HashMap::new(),
-            pending_next_idle: None,
-            idle_next_job: None,
+            pending_points_move: None,
+            points_move_job: None,
             stale_check: None,
             filler_in_flight: false,
             filler_started: None,
@@ -339,12 +342,12 @@ impl Actor {
         self.stale_check = None;
         self.claim_beat = None;
         self.watch_tally.pause();
-        self.idle_next_job = None;
+        self.points_move_job = None;
         self.bet_timers.clear();
         self.confirm_jobs.clear();
         self.state.pending_online.clear();
         self.state.pending_claims.clear();
-        if let Some(reply) = self.pending_next_idle.take() {
+        if let Some((_, reply)) = self.pending_points_move.take() {
             let _ = reply.send(Err(FallError::Cancelled));
         }
         self.wake_at = Instant::now();
@@ -385,8 +388,8 @@ impl Actor {
                     self.state.pending_online.remove(&channel_id);
                 }
             }
-            Some(JobKind::IdleNext) => {
-                if let Some(reply) = self.pending_next_idle.take() {
+            Some(JobKind::PointsMove) => {
+                if let Some((_, reply)) = self.pending_points_move.take() {
                     let _ = reply.send(Err(FallError::Cancelled));
                 }
             }
@@ -405,8 +408,8 @@ impl Actor {
                 // A result of an older generation: its step and flags were reset on the change.
                 // A claim Twitch already granted is still written down.
                 self.store_stale_claims(&other).await;
-                if kind == JobKind::IdleNext
-                    && let Some(reply) = self.pending_next_idle.take()
+                if kind == JobKind::PointsMove
+                    && let Some((_, reply)) = self.pending_points_move.take()
                 {
                     let _ = reply.send(Err(FallError::Cancelled));
                 }

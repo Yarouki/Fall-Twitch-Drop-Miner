@@ -27,6 +27,11 @@ export function awaitingFirstInventory(
     return status.signed_in && !status.stopped && status.state !== 'error' && !happened(status.last_refresh);
 }
 
+/** Whether Fall watches this channel for its points now. */
+export function collectsPointsOn(status: Pick<Status, 'watch_mode' | 'channel'>, login: string): boolean {
+    return status.watch_mode === 'points' && status.channel?.login.toLowerCase() === login;
+}
+
 /** Whether Fall watches a channel now. The refresh that comes every minute
  *  counts too: the beats go on while Twitch answers, so nothing on the page
  *  should stop for it. A refresh after a problem does not, because Fall is

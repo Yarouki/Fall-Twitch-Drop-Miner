@@ -104,6 +104,19 @@ pub const REFRESH_INTERVAL: Duration = Duration::from_secs(60);
 /// While idle-watching with a campaign that has no live channel, how often a drop channel is
 /// looked for again.
 pub const IDLE_DROP_RECHECK: Duration = Duration::from_secs(60);
+/// How often Fall asks which of the channels that come before drops are live.
+pub const AHEAD_RECHECK: Duration = Duration::from_secs(60);
+/// How long a stream started by hand may be offline before Fall gives it up. A streamer whose
+/// connection broke is back within minutes.
+pub const PICK_GRACE: chrono::Duration = chrono::Duration::minutes(10);
+/// How long a channel stays behind the drops after its stream ended. Twitch goes on naming a stream
+/// for a moment after it is over.
+pub const ENDED_COOLDOWN: chrono::Duration = chrono::Duration::minutes(1);
+/// How long a live channel stays behind the drops after it took no beats for [`IDLE_STALE_AFTER`].
+pub const REFUSED_COOLDOWN: chrono::Duration = chrono::Duration::minutes(10);
+/// While points come before drops, a drop is named as at risk once it has to be started within
+/// this time to be finished. It is about one long stream.
+pub const RISK_WINDOW: chrono::Duration = chrono::Duration::hours(4);
 /// Idle channel whose beats failed this long is re-checked with a stream call.
 pub const IDLE_STALE_AFTER: Duration = Duration::from_secs(120);
 /// Capacity of the command and PubSub event queues.

@@ -44,8 +44,17 @@ press of a button and never starts by itself.
 
 ## Collecting channel points
 
-When there is nothing to earn, Fall sits in one of your favourite channels and collects its points.
-It claims bonus chests and can bet on predictions with a strategy you choose. Betting is off until
+You decide when points matter more than drops. A switch on the first page puts them first: Fall then
+watches the channels on your list, in your order, and earns drops only while none of them is live. Or
+press play beside any channel you follow, and Fall stays there until the stream ends. A star on a
+channel makes Fall leave a drop whenever that channel goes live.
+
+<p align="center"><img src="docs/images/channels.webp" width="820" alt="Channel points first: the channel Fall watches, the list it follows and the games that wait"></p>
+
+It tells you when a drop would run out of time meanwhile. With nothing to earn at all, Fall collects
+points by itself.
+
+Fall claims bonus chests and can bet on predictions with a strategy you choose. Betting is off until
 you turn it on.
 
 ## Before you use it

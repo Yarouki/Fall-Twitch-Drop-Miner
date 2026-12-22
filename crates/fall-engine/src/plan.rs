@@ -8,15 +8,16 @@ use fall_model::dto::{MinerState, WatchMode};
 use fall_model::{Campaign, Channel};
 use fall_points::consts::IDLE_RECHECK_INTERVAL;
 
+use crate::ahead;
 use crate::channels::{best_tracked_channel, busiest, campaign_pick_order, channel_earns, clearly_busier};
 use crate::consts::{
-    BUSIER_AFTER, FAILURE_BACKOFF_FIRST, FAILURE_BACKOFF_MAX, IDLE_DROP_RECHECK, LOGGED_OUT_SLEEP, NO_CAMPAIGN_SLEEP,
-    NO_LIVE_CHANNEL_SLEEP, STOPPED_SLEEP,
+    AHEAD_RECHECK, BUSIER_AFTER, FAILURE_BACKOFF_FIRST, FAILURE_BACKOFF_MAX, IDLE_DROP_RECHECK, LOGGED_OUT_SLEEP,
+    NO_CAMPAIGN_SLEEP, NO_LIVE_CHANNEL_SLEEP, STOPPED_SLEEP,
 };
 use crate::state::{EngineState, Watch};
 
-/// Detail while the idle list has no online channel.
-pub const IDLE_NONE_ONLINE: &str = "no channel in the idle list is online";
+/// Detail while none of the channels watched for points is live.
+pub const IDLE_NONE_ONLINE: &str = "none of your channels is live";
 /// Detail while the stored token is checked at launch, before the first inventory.
 pub const CONNECTING_DETAIL: &str = "connecting to Twitch";
 
@@ -34,20 +35,23 @@ pub enum StepPlan {
     Switch { channel: Channel, campaign_id: String },
     /// Walk every campaign for any live channel (job).
     PickAnyChannel,
+    /// Ask which of the channels that come before drops are live (job).
+    AheadCheck,
     /// Walk the idle list for the first online channel (job).
     IdleWalk,
-    /// Check the idle channels ranked above the watched one (job).
+    /// Check the points channels ranked above the watched one (job).
     IdleUpgradeCheck,
-    /// One beat on the watched idle channel.
+    /// One beat on the channel watched for points.
     IdleBeat,
 }
 
 impl StepPlan {
-    /// True when this step uses up the switch request. A refresh, a stop and a missing sign-in
-    /// leave it for a later step.
+    /// True when this step uses up the switch request. A refresh, a check of the points channels, a
+    /// stop and a missing sign-in leave it for a later step.
     pub fn consumes_switch(&self) -> bool {
         match self {
-            Self::Refresh => false,
+            // Neither looks at the drop channel, so a request to leave it is still open after them.
+            Self::Refresh | Self::AheadCheck => false,
             Self::Wait { state, .. } => !matches!(state, MinerState::Stopped | MinerState::LoggedOut),
             _ => true,
         }
@@ -62,8 +66,8 @@ fn elapsed(since: Option<DateTime<Utc>>, now: DateTime<Utc>, period: Duration) -
     since.is_none_or(|at| (now - at).to_std().is_ok_and(|gone| gone >= period))
 }
 
-/// The first case that applies: stopped, signed out, refresh due, no campaign (idle branch),
-/// keep mining the channel that still earns unless a clearly busier one is live, busiest
+/// The first case that applies: stopped, signed out, refresh due, a channel that comes before
+/// drops ([`ahead`]), no campaign (idle branch), keep mining the channel that still earns unless a clearly busier one is live, busiest
 /// tracked channel, any channel. While a campaign exists but no channel is live, an idle
 /// channel keeps being watched between drop searches (every `IDLE_DROP_RECHECK`) and is never
 /// torn down by a refresh that finds nothing.
@@ -82,6 +86,15 @@ pub fn plan_step(state: &EngineState, now: DateTime<Utc>) -> StepPlan {
     }
     if needs_refresh(state, now) {
         return StepPlan::Refresh;
+    }
+    if let Some(plan) = points_plan(state, now, &ahead::candidates(state, now)) {
+        return plan;
+    }
+    if elapsed(state.idle.last_ahead_check, now, AHEAD_RECHECK) && !ahead::to_check(state, now).is_empty() {
+        return StepPlan::AheadCheck;
+    }
+    if ahead::waits(state, now) {
+        return StepPlan::wait(MinerState::Idle, IDLE_NONE_ONLINE, NO_CAMPAIGN_SLEEP);
     }
     let Some(campaign) = state.campaign_id.as_ref().and_then(|id| state.inventory.iter().find(|c| &c.id == id)) else {
         return idle_plan(state, now, StepPlan::wait(MinerState::Idle, "no campaign available", NO_CAMPAIGN_SLEEP));
@@ -130,26 +143,23 @@ fn busier_channel(state: &EngineState, watch: &Watch, campaign: &Campaign, now: 
     busiest(live).filter(|channel| clearly_busier(channel, &watch.channel)).cloned()
 }
 
+/// The step on a watched points channel of `list`: a beat, or first a look at the channels above
+/// it. `None` when no channel of `list` is watched.
+fn points_plan(state: &EngineState, now: DateTime<Utc>, list: &[String]) -> Option<StepPlan> {
+    ahead::watched_place(state, list)?;
+    let look_up =
+        elapsed(state.idle.last_upgrade_check, now, IDLE_RECHECK_INTERVAL) && !ahead::to_look_up(state, now).is_empty();
+    Some(if look_up { StepPlan::IdleUpgradeCheck } else { StepPlan::IdleBeat })
+}
+
 /// The idle branch: `fallback` when the idle list is empty.
 fn idle_plan(state: &EngineState, now: DateTime<Utc>, fallback: StepPlan) -> StepPlan {
     let list = &state.points_settings.idle_channels;
     if list.is_empty() {
         return fallback;
     }
-    let watched = state
-        .watch
-        .as_ref()
-        .filter(|w| w.mode == WatchMode::Points)
-        .and_then(|w| list.iter().position(|login| login.eq_ignore_ascii_case(&w.channel.login)));
-    match watched {
-        Some(place)
-            if place > 0
-                && !state.idle.manual_pick
-                && elapsed(state.idle.last_upgrade_check, now, IDLE_RECHECK_INTERVAL) =>
-        {
-            StepPlan::IdleUpgradeCheck
-        }
-        Some(_) => StepPlan::IdleBeat,
+    match points_plan(state, now, list) {
+        Some(plan) => plan,
         None if elapsed(state.idle.last_walk, now, IDLE_RECHECK_INTERVAL) => StepPlan::IdleWalk,
         None => StepPlan::wait(MinerState::Idle, IDLE_NONE_ONLINE, NO_CAMPAIGN_SLEEP),
     }

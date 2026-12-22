@@ -6,9 +6,10 @@ import { signOutWithQuestion } from '../components/SignOutDialog';
 import { ActionButton, ChannelAvatar, Notice, SavedMark, Section } from '../components/ui';
 import { useT } from '../i18n';
 import type { MessageKey } from '../lang';
-import { api, type Settings as SettingsValue, type SignInInfo } from '../lib/api';
+import { api, type PointsSettings, type Settings as SettingsValue, type SignInInfo } from '../lib/api';
 import { stamp } from '../lib/format';
 import { setMotion, useMotion } from '../lib/motion';
+import { usePointsSettings } from '../lib/pointsSettings';
 import { useProfile } from '../lib/profile';
 import { usePage } from '../lib/router';
 import { useSavedMark } from '../lib/saved';
@@ -16,6 +17,7 @@ import { updates, useUpdateSwitch } from '../lib/updates';
 
 interface Props {
     settings: SettingsValue;
+    points: PointsSettings;
     login: string;
     signIn: SignInInfo;
     autostart: boolean;
@@ -29,7 +31,13 @@ const modes: { value: Mode; label: MessageKey; hint: MessageKey }[] = [
 ];
 
 /** What is set once and then left alone. Every change saves by itself. */
-export default function Settings({ settings: initial, login, signIn, autostart: startsWithWindows }: Props) {
+export default function Settings({
+    settings: initial,
+    points: initialPoints,
+    login,
+    signIn,
+    autostart: startsWithWindows,
+}: Props) {
     const t = useT();
     const { version } = usePage<{ version: string }>().props;
     const profile = useProfile(login);
@@ -38,6 +46,7 @@ export default function Settings({ settings: initial, login, signIn, autostart: 
     const [settings, setSettings] = useState(initial);
     const [autostart, setAutostart] = useState(startsWithWindows);
     const [failure, setFailure] = useState('');
+    const points = usePointsSettings(initialPoints);
     const { saved, markSaved } = useSavedMark();
     // Each save takes a number, and only the newest answer is drawn.
     const saves = useRef(0);
@@ -86,7 +95,7 @@ export default function Settings({ settings: initial, login, signIn, autostart: 
     const mode = modes.find((entry) => entry.value === settings.priority_mode) ?? modes[0];
 
     return (
-        <Page title={t('nav.settings')} aside={<SavedMark saved={saved} />}>
+        <Page title={t('nav.settings')} aside={<SavedMark saved={saved || points.saved} />}>
             <div className="space-y-12">
                 {failure ? <Notice tone="error">{failure}</Notice> : null}
 
@@ -110,6 +119,16 @@ export default function Settings({ settings: initial, login, signIn, autostart: 
                         onChange={(value) => void apply({ enable_badges_emotes: value })}
                         label={t('settings.badges')}
                         hint={t('settings.badgesHint')}
+                    />
+                </Section>
+
+                <Section title={t('points.title')}>
+                    {points.failure ? <Notice tone="error">{points.failure}</Notice> : null}
+                    <ToggleRow
+                        checked={points.settings.drops_while_offline}
+                        onChange={(value) => points.apply({ drops_while_offline: value })}
+                        label={t('settings.fillGaps')}
+                        hint={t('settings.fillGapsHint')}
                     />
                 </Section>
 

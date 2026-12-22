@@ -96,7 +96,7 @@ export default function Hero({ status, points, still, onStill, playing, onPlay }
 
                         <div className="mt-auto flex items-center gap-2 pt-6">
                             <PlayButton stopped={stopped} />
-                            {forPoints ? (
+                            {forPoints && points?.idle_channels.some((idle) => !idle.watching) ? (
                                 <IconAction
                                     icon="next"
                                     label={t('points.nextIdle')}
@@ -294,8 +294,12 @@ function words(status: Status): { title: MessageKey; hint: MessageKey | null } {
         return { title: 'now.errorTitle', hint: null };
     }
 
-    return awaitingFirstInventory(status)
-        ? { title: 'now.fetchingTitle', hint: 'now.fetchingHint' }
+    if (awaitingFirstInventory(status)) {
+        return { title: 'now.fetchingTitle', hint: 'now.fetchingHint' };
+    }
+
+    return status.watch_reason === 'waiting'
+        ? { title: 'now.waitingTitle', hint: 'now.waitingHint' }
         : { title: 'now.emptyTitle', hint: 'now.emptyHint' };
 }
 

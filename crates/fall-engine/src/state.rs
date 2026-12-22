@@ -24,9 +24,28 @@ pub struct Watch {
     pub since: DateTime<Utc>,
 }
 
-/// Idle-list bookkeeping.
+/// The stream a person started for its channel points.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PointsPick {
+    /// Lowercase.
+    pub login: String,
+    pub display_name: String,
+    /// Since when every check found it offline.
+    pub offline_since: Option<DateTime<Utc>>,
+}
+
+/// Bookkeeping of the channels watched for points. The rules are in [`crate::ahead`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct IdleState {
+    /// The stream a person started; it comes before everything else.
+    pub pick: Option<PointsPick>,
+    /// Marked channels a person left for drops; each counts again once its stream has ended.
+    pub left: HashSet<String>,
+    /// Lowercase login to the end of the time in which the channel does not come before drops: its
+    /// stream just ended, or it takes no beats.
+    pub behind_until: HashMap<String, DateTime<Utc>>,
+    /// When the last check of the channels that come before drops answered.
+    pub last_ahead_check: Option<DateTime<Utc>>,
     /// Last walk of the whole list.
     pub last_walk: Option<DateTime<Utc>>,
     /// Last check of the channels above the watched idle channel.

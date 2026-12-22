@@ -43,8 +43,40 @@ pub enum WatchMode {
     None,
     /// A drop campaign is mined.
     Drops,
-    /// No campaign can be mined; an idle-list channel is watched for channel points.
+    /// A channel is watched for its channel points.
     Points,
+}
+
+/// Why a channel is watched for points, or why a drop is mined although points come first.
+/// Empty while drops are mined as usual.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WatchReason {
+    #[default]
+    #[serde(rename = "")]
+    None,
+    /// Points: there is no drop to earn.
+    Idle,
+    /// Points: a person started this stream.
+    ByHand,
+    /// Points: the channel is marked to come before drops.
+    BeforeDrops,
+    /// Points: `points_first` is on.
+    PointsFirst,
+    /// `points_first` is on and no channel is live, so drops are mined meanwhile.
+    Gap,
+    /// `points_first` is on, no channel is live, and drops are off for that time.
+    Waiting,
+    /// `points_first` is on and a person sent Fall to a drop channel.
+    DropByHand,
+}
+
+/// A drop that is lost unless Fall goes back to drops in time.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DropAtRisk {
+    pub drop: Drop,
+    /// The last moment to start on it and still finish.
+    pub switch_by: DateTime<Utc>,
 }
 
 /// `Status.campaign`: the campaign plus whether it can still finish.
@@ -123,8 +155,13 @@ pub struct Status {
     pub settings: Settings,
     /// Tracked channels: online first, then viewers descending, then display name.
     pub channels: Vec<ChannelView>,
-    /// Drops, points (idle watching) or none.
+    /// Drops, points or none.
     pub watch_mode: WatchMode,
+    pub watch_reason: WatchReason,
+    /// The setting of the same name, for the switch on the first page.
+    pub points_first: bool,
+    /// The drop that runs out of time first while points come before it.
+    pub drop_at_risk: Option<DropAtRisk>,
 }
 
 /// One campaign as the inventory page reads it.

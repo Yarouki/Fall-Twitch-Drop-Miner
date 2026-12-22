@@ -9,6 +9,7 @@ use fall_model::dto::{HoldReason, WatchMode};
 use fall_model::{Channel, Game, LogLevel, PubSubEvent};
 use fall_points::PointsAction;
 
+use crate::ahead;
 use crate::channels::{channel_earns, channel_outranks};
 use crate::claims;
 use crate::consts::ONLINE_CONFIRM_DELAY;
@@ -146,13 +147,13 @@ pub fn on_channel_state(
     channel_id: &str,
     online: bool,
     viewers: Option<i64>,
-    _now: DateTime<Utc>,
+    now: DateTime<Utc>,
 ) -> Vec<Effect> {
     let Some(known) = state.tracked.get(channel_id).cloned() else {
         return Vec::new();
     };
     if !online {
-        return on_offline(state, &known);
+        return on_offline(state, &known, now);
     }
     if known.online {
         if let Some(count) = viewers.filter(|count| *count > 0) {
@@ -167,7 +168,7 @@ pub fn on_channel_state(
     vec![Effect::ConfirmOnline { channel_id: channel_id.to_owned(), login: known.login, delay: ONLINE_CONFIRM_DELAY }]
 }
 
-fn on_offline(state: &mut EngineState, known: &Channel) -> Vec<Effect> {
+fn on_offline(state: &mut EngineState, known: &Channel, now: DateTime<Utc>) -> Vec<Effect> {
     state.pending_online.remove(&known.id);
     update_channel(state, &known.id, |ch| {
         ch.online = false;
@@ -177,15 +178,14 @@ fn on_offline(state: &mut EngineState, known: &Channel) -> Vec<Effect> {
         return Vec::new();
     };
     if watch.mode == WatchMode::Points {
-        // An idle channel going offline re-walks the idle list from the top.
+        // The next step looks from the top again: channels before drops, drops, idle list.
         state.idle.online.insert(known.login.to_lowercase(), false);
+        ahead::stream_ended(state, &known.login, now);
         state.watch = None;
         state.idle.last_walk = None;
+        state.idle.last_ahead_check = None;
         state.idle.failing_since = None;
-        return vec![
-            log(LogLevel::Info, format!("{} went offline, walking the idle list", known.display_name)),
-            Effect::Kick,
-        ];
+        return vec![log(LogLevel::Info, format!("{} went offline", known.display_name)), Effect::Kick];
     }
     request_switch(state, format!("{} went offline, picking another channel", known.display_name))
 }
@@ -233,6 +233,9 @@ pub fn on_online_confirmed(
         return request_switch(state, format!("{name} is online, picking a channel"));
     };
     if watch.mode == WatchMode::Points {
+        if ahead::holds(state, now) {
+            return Vec::new();
+        }
         // Any watchable drop channel ends idle watching.
         let earns = state
             .ranked

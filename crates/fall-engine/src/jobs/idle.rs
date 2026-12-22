@@ -1,19 +1,23 @@
-//! Idle-list checks.
+//! Checks of the channels watched for points.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use fall_model::{Channel, Result, TwitchApi};
 
-/// Why the idle list was checked.
+/// Why the channels were checked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IdlePurpose {
     /// Walk the whole list for the first online channel.
     Walk,
-    /// Check the channels above the watched one.
-    Upgrade,
+    /// Look for a channel that comes before drops, among the logins `asked`.
+    Ahead { asked: Vec<String> },
+    /// Check the channels above the watched one, among the logins `asked`.
+    Upgrade { asked: Vec<String> },
     /// The manual "next idle channel" action.
     Next,
+    /// A person starts the stream of this login.
+    ByHand { login: String },
     /// Beats of the watched idle channel failed for `IDLE_STALE_AFTER`.
     Stale,
 }
