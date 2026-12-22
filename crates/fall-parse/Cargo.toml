@@ -1,0 +1,15 @@
+[package]
+name = "fall-parse"
+description = "Pure functions from Twitch JSON answers to fall-model types."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+chrono.workspace = true
+fall-model.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true

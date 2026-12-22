@@ -1,0 +1,13 @@
+[package]
+name = "fall-log"
+description = "Log ring buffer for the UI, live subscribers and the daily log file."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+chrono.workspace = true
+fall-model.workspace = true
+tokio.workspace = true

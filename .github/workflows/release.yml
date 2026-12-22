@@ -1,0 +1,70 @@
+# Builds Fall.exe from this repository and publishes it, whenever a version is tagged.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The tag names the version of the source
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./src-tauri/tauri.conf.json').version")"
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install the packages of the interface
+        working-directory: ui
+        run: npm ci
+      - name: Build
+        working-directory: ui
+        run: npm run tauri -- build -- --locked
+      - name: Gather the files and write down the SHA-256
+        run: |
+          mkdir out
+          cp target/release/fall.exe out/Fall.exe
+          cp LICENSE THIRD-PARTY-NOTICES.md out/
+          (cd out && sha256sum Fall.exe > Fall.exe.sha256)
+          cp .github/release-notes.md notes.md
+          printf '\nSHA-256 of Fall.exe: `%s`\n' "$(cut -d' ' -f1 out/Fall.exe.sha256)" >> notes.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            out
+            notes.md
+          if-no-files-found: error
+
+  # Only this job may write to the repository, and it runs nothing that was downloaded.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: out/Fall.exe
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" out/* --title "Fall ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag

@@ -1,0 +1,613 @@
+@import 'tailwindcss';
+
+@source '..';
+
+/* The interface has a switch of its own for animations (lib/motion.ts), so the
+   two variants follow that and not the one of Windows. */
+@custom-variant motion-safe (:root:not([data-motion='off']) &);
+@custom-variant motion-reduce (:root[data-motion='off'] &);
+
+/* The colour of the game being mined. `lib/gameColor.ts` reads it off the
+   cover and sets it on the root; the lightness is fixed there, so only hue and
+   chroma change. It is registered as a colour, which is what lets the browser
+   fade from one game to the next. */
+@property --game {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: oklch(0.72 0.07 72);
+}
+
+:root {
+    color-scheme: dark;
+    transition: --game 900ms ease-in-out;
+}
+
+/* See lib/gameColor.ts: while the colour fades, nothing eases on its own. */
+:root[data-fading] :is(a, button, span, svg) {
+    transition-property: opacity, transform, translate, scale;
+}
+
+@theme {
+    /* Both faces are bundled (Latin subset only, which is all an English
+       interface draws). The emoji families stay at the end because Twitch
+       names (games, channels, drops) can carry an emoji. */
+    --font-sans:
+        'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
+    /* The log only. Everything else, figures included, is set in the sans face
+       with tabular digits. */
+    --font-mono:
+        'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+
+    /* The window goes down to 960 pixels. From here on a row has room for all of
+       its columns; below, the less important ones shrink. */
+    --breakpoint-roomy: 68rem;
+
+    /* The sizes the interface has. A page picks a role and never a number. */
+    --text-*: initial;
+    --text-meta: 0.75rem;
+    --text-meta--line-height: 1.125rem;
+    --text-body: 0.875rem;
+    --text-body--line-height: 1.3125rem;
+    --text-lead: 1rem;
+    --text-lead--line-height: 1.5rem;
+    --text-title: 1.375rem;
+    --text-title--line-height: 1.75rem;
+    --text-title--letter-spacing: -0.012em;
+    --text-display: 2.125rem;
+    --text-display--line-height: 2.5rem;
+    --text-display--letter-spacing: -0.022em;
+
+    /* A cool, neutral grey in four steps: the page, what floats over it, what is
+       raised or under the pointer, and the lines. It carries no colour of its
+       own, so the colour of the game is the only one in the room. */
+    --color-canvas: oklch(0.2 0.006 262);
+    --color-surface: oklch(0.232 0.007 262);
+    --color-raised: oklch(0.282 0.008 262);
+    --color-track: oklch(0.345 0.009 262);
+    --color-line: oklch(1 0 0 / 0.09);
+    --color-line-soft: oklch(1 0 0 / 0.055);
+    --color-hover: oklch(1 0 0 / 0.045);
+    /* The outline of a control that is off: 3:1, so it is seen without its fill. */
+    --color-edge: oklch(1 0 0 / 0.32);
+
+    /* Three voices. The faintest still reads 4.5:1 on a raised surface. */
+    --color-ink: oklch(0.945 0.006 262);
+    --color-ink-soft: oklch(0.775 0.008 262);
+    --color-ink-faint: oklch(0.67 0.01 262);
+    --color-on-ink: oklch(0.2 0.006 262);
+
+    /* The game's colour in the four strengths the interface uses. */
+    --color-accent: oklch(from var(--game) 0.8 c h);
+    --color-accent-ink: oklch(from var(--game) 0.87 calc(c * 0.8) h);
+    --color-accent-soft: oklch(from var(--game) 0.33 calc(c * 0.5) h);
+    --color-accent-deep: oklch(from var(--game) 0.42 calc(c * 0.9) h);
+    --color-on-accent: oklch(from var(--game) 0.22 calc(c * 0.3) h);
+
+    /* Meaning that must not change with the game. */
+    --color-success: oklch(0.76 0.14 155);
+    --color-success-ink: oklch(0.84 0.11 155);
+    --color-success-soft: oklch(0.31 0.05 155);
+    --color-danger: oklch(0.69 0.17 25);
+    --color-danger-ink: oklch(0.82 0.1 25);
+    --color-danger-soft: oklch(0.31 0.065 25);
+    --color-warn: oklch(0.8 0.13 85);
+    --color-warn-ink: oklch(0.86 0.09 85);
+    --color-warn-soft: oklch(0.32 0.05 85);
+
+    --color-scrim: oklch(0.12 0.01 262 / 0.66);
+
+    /* Entrances accelerate hard, then settle. */
+    --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+
+    /* A popup above the page, and a cover that stands on it. */
+    --shadow-pop: 0 2px 6px oklch(0 0 0 / 0.35), 0 18px 44px -10px oklch(0 0 0 / 0.6);
+    --shadow-cover: 0 1px 2px oklch(0 0 0 / 0.4), 0 18px 40px -14px oklch(0 0 0 / 0.65);
+
+    --animate-equalize: equalize 1.1s ease-in-out infinite alternate;
+    --animate-breathe: breathe 2.6s ease-in-out infinite;
+
+    @keyframes equalize {
+        0% {
+            transform: scaleY(0.3);
+        }
+        45% {
+            transform: scaleY(0.95);
+        }
+        100% {
+            transform: scaleY(0.5);
+        }
+    }
+
+    @keyframes breathe {
+        0%,
+        100% {
+            box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-accent) 55%, transparent);
+        }
+        50% {
+            box-shadow: 0 0 0 7px color-mix(in oklab, var(--color-accent) 0%, transparent);
+        }
+    }
+}
+
+@layer base {
+    body {
+        background: var(--color-canvas);
+        color: var(--color-ink);
+        font-size: var(--text-body);
+        line-height: var(--text-body--line-height);
+        font-variant-numeric: tabular-nums;
+        -webkit-font-smoothing: antialiased;
+    }
+
+    /* Fall is a program and not a page: labels cannot be marked like text, and
+       pictures and links do not come off when they are dragged. What a person
+       may want to copy says so with `select-text`. */
+    body {
+        cursor: default;
+        user-select: none;
+    }
+
+    input,
+    textarea {
+        user-select: text;
+    }
+
+    a,
+    img {
+        -webkit-user-drag: none;
+    }
+
+    /* A control answers the pointer. A control that refuses a press keeps the
+       arrow, because its press does nothing. */
+    button:not(:disabled, [aria-disabled='true']),
+    [role='button']:not([aria-disabled='true']),
+    [role='switch']:not([data-disabled]),
+    [role='checkbox']:not([data-disabled]),
+    [role='radio']:not([data-disabled]),
+    [data-slot='select-item'],
+    [data-slot='menu-item'] {
+        cursor: pointer;
+    }
+
+    /* Keyboard focus is always in plain sight, in the ink and not in the colour
+       of the game, which a cover could make too quiet. */
+    :focus-visible {
+        outline: 2px solid var(--color-ink);
+        outline-offset: 2px;
+    }
+
+    /* A field marks focus on its own border: an outline around a field that
+       sits flush in a panel reads as a stray frame. */
+    input:not([type='checkbox'], [type='radio']):focus-visible {
+        outline: none;
+        border-color: var(--color-ink-soft);
+        box-shadow: 0 0 0 3px oklch(1 0 0 / 0.09);
+    }
+
+    ::selection {
+        background: color-mix(in oklab, var(--color-accent) 32%, transparent);
+    }
+
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: var(--color-track) transparent;
+    }
+}
+
+/* The light of the game itself, for a cover that is mostly dark: its picture
+   alone would leave the page grey. */
+.glow {
+    background-image: radial-gradient(
+        70% 60% at 22% 0%,
+        color-mix(in oklab, var(--color-accent-deep) 62%, transparent),
+        transparent
+    );
+}
+
+/* Fine noise over the light of the game. A wide blur has fewer steps than the
+   screen has pixels, and on a dark ground they show as bands. */
+.grain {
+    opacity: 0.05;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ---------------------------------------------------------------------------
+   ui-sdk parts ship unstyled. They get the app's look here, by data-slot.
+   ------------------------------------------------------------------------- */
+
+[role='switch'][data-disabled],
+[role='checkbox'][data-disabled],
+[role='radio'][data-disabled] {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+/* A part that renders nothing must take no room either: the palette's empty
+   state keeps its element and its padding after the list has matches. */
+[data-slot='command-empty']:empty {
+    display: none;
+}
+
+/* A press that is still running is busy, not dead. */
+[data-pending] {
+    cursor: progress;
+}
+
+/* Every popup is one surface that grows out of what opened it. */
+[data-slot='select-content'],
+[data-slot='menu-content'],
+[data-slot='tooltip-content'] {
+    z-index: 60;
+    border: 1px solid var(--color-line);
+    border-radius: 0.75rem;
+    background: var(--color-raised);
+    box-shadow: var(--shadow-pop);
+    color: var(--color-ink);
+    transform-origin: var(--transform-origin);
+    transition:
+        opacity 0.12s var(--ease-out-strong),
+        scale 0.16s var(--ease-out-strong);
+
+    &[data-starting-style],
+    &[data-ending-style] {
+        opacity: 0;
+        scale: 0.96;
+    }
+
+    &[data-instant] {
+        transition-duration: 0ms;
+    }
+}
+
+[data-slot='select-trigger'] {
+    display: flex;
+    height: 2.25rem;
+    align-items: center;
+    justify-content: space-between;
+    border-radius: 0.5rem;
+    border: 1px solid var(--color-line);
+    padding: 0 2rem 0 0.75rem;
+    background-color: var(--color-surface);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a2a8b3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.65rem center;
+    background-size: 0.875rem;
+    text-align: left;
+    transition: background-color 120ms;
+}
+
+[data-slot='select-trigger']:hover {
+    background-color: var(--color-raised);
+}
+
+/* The chosen value takes one line: a channel name can be long, and the control
+   must not grow. */
+[data-slot='select-trigger'] [data-slot='select-value'],
+[data-slot='select-item'] > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-slot='select-content'] {
+    min-width: var(--anchor-width);
+    max-width: min(22rem, calc(100vw - 1rem));
+    padding: 0.3125rem;
+}
+
+[data-slot='menu-content'] {
+    min-width: 12rem;
+    padding: 0.3125rem;
+}
+
+[data-slot='select-item'],
+[data-slot='menu-item'] {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    border-radius: 0.5rem;
+    padding: 0.4375rem 0.625rem;
+    color: var(--color-ink-soft);
+}
+
+[data-slot='select-item'][data-highlighted],
+[data-slot='menu-item'][data-highlighted] {
+    background: var(--color-hover);
+    color: var(--color-ink);
+    outline: none;
+}
+
+[data-slot='select-item'][data-selected] {
+    color: var(--color-ink);
+    font-weight: 500;
+}
+
+[data-slot='tooltip-content'] {
+    max-width: 18rem;
+    border-radius: 0.5rem;
+    padding: 0.375rem 0.625rem;
+    font-size: var(--text-meta);
+    line-height: var(--text-meta--line-height);
+    text-wrap: pretty;
+}
+
+/* A choice of a few: a quiet track, and a raised piece that slides to the one
+   that is on. */
+[data-slot='segmented-control'] {
+    position: relative;
+    display: flex;
+    border-radius: 0.625rem;
+    background: var(--color-surface);
+    box-shadow: inset 0 0 0 1px var(--color-line);
+    padding: 0.1875rem;
+}
+
+[data-slot='segmented-control-indicator'] {
+    position: absolute;
+    left: var(--segmented-control-indicator-left);
+    top: var(--segmented-control-indicator-top);
+    width: var(--segmented-control-indicator-width);
+    height: var(--segmented-control-indicator-height);
+    border-radius: 0.4375rem;
+    background: var(--color-track);
+    transition:
+        left 0.24s var(--ease-out-strong),
+        width 0.24s var(--ease-out-strong);
+}
+
+[data-slot='segmented-control-item'] {
+    position: relative;
+    flex: 1;
+    justify-content: center;
+    border-radius: 0.4375rem;
+    padding: 0.3125rem 0.875rem;
+    color: var(--color-ink-soft);
+    text-align: center;
+    white-space: nowrap;
+    transition: color 0.16s;
+}
+
+[data-slot='segmented-control-item']:hover,
+[data-slot='segmented-control-item'][data-checked] {
+    color: var(--color-ink);
+}
+
+[data-slot='segmented-control-item'][data-checked] {
+    font-weight: 500;
+}
+
+/* The same choice as plain words with a stroke under the chosen one. */
+[data-slot='segmented-control'][data-look='line'] {
+    gap: 1.25rem;
+    background: none;
+    box-shadow: none;
+    padding: 0;
+
+    [data-slot='segmented-control-indicator'] {
+        top: auto;
+        bottom: 0;
+        height: 2px;
+        border-radius: 1px;
+        background: var(--color-accent);
+    }
+
+    [data-slot='segmented-control-item'] {
+        flex: none;
+        padding: 0.3125rem 0;
+    }
+}
+
+/* A window over the page: the search over the whole app, and the details of a
+   reward. It names its width and scrolls inside when the page is too low. */
+[data-slot='dialog-content'] {
+    position: fixed;
+    top: 14vh;
+    left: 50%;
+    z-index: 70;
+    width: min(var(--dialog-width, 32rem), calc(100vw - 2rem));
+    max-height: calc(86vh - 1.5rem);
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    translate: -50% 0;
+    border: 1px solid var(--color-line);
+    border-radius: 1rem;
+    background: var(--color-raised);
+    box-shadow: var(--shadow-pop);
+    color: var(--color-ink);
+    transition:
+        opacity 0.12s var(--ease-out-strong),
+        scale 0.18s var(--ease-out-strong);
+
+    /* The window itself holds the focus until a key moves it on. A ring around
+       all of it says nothing. */
+    &:focus-visible {
+        outline: none;
+    }
+
+    &[data-starting-style],
+    &[data-ending-style] {
+        opacity: 0;
+        scale: 0.97;
+    }
+}
+
+/* Alert dialog: the confirm for anything destructive. */
+[data-slot='dialog-backdrop'],
+[data-slot='alert-dialog-backdrop'] {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    background: var(--color-scrim);
+    backdrop-filter: blur(3px);
+    transition: opacity 0.16s;
+
+    &[data-starting-style],
+    &[data-ending-style] {
+        opacity: 0;
+    }
+}
+
+[data-slot='alert-dialog-content'] {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    z-index: 70;
+    width: min(26rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    translate: -50% -50%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+    padding: 1.5rem;
+    border: 1px solid var(--color-line);
+    border-radius: 1rem;
+    background: var(--color-raised);
+    box-shadow: var(--shadow-pop);
+    transition:
+        opacity 0.14s var(--ease-out-strong),
+        translate 0.2s var(--ease-out-strong),
+        scale 0.2s var(--ease-out-strong);
+
+    &[data-starting-style],
+    &[data-ending-style] {
+        opacity: 0;
+        translate: -50% calc(-50% + 0.5rem);
+        scale: 0.96;
+    }
+}
+
+[data-slot='alert-dialog-title'] {
+    font-size: var(--text-lead);
+    line-height: var(--text-lead--line-height);
+    font-weight: 600;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+}
+
+[data-slot='alert-dialog-description'] {
+    color: var(--color-ink-soft);
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+}
+
+[data-slot='alert-dialog-content'] > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+}
+
+[data-slot='alert-dialog-close'] {
+    border-radius: 0.5rem;
+    padding: 0.4375rem 0.875rem;
+    font-weight: 500;
+    background: var(--color-track);
+}
+
+[data-slot='alert-dialog-close']:hover {
+    background: color-mix(in oklab, var(--color-track) 85%, white);
+}
+
+/* The agreeing answer is always the last close part. */
+[data-slot='alert-dialog-content'] > div > [data-slot='alert-dialog-close']:last-child {
+    background: var(--color-ink);
+    color: var(--color-on-ink);
+}
+
+/* Toast */
+[data-slot='toast-region'] {
+    position: fixed;
+    right: 1.25rem;
+    bottom: 1.25rem;
+    z-index: 80;
+    width: min(22rem, calc(100vw - 2rem));
+    height: var(--toast-front-height);
+}
+
+/* The small player has its pause button in that corner. */
+body:has([data-mini-player]) [data-slot='toast-region'] {
+    bottom: 5.75rem;
+}
+
+[data-slot='toast-region'][data-expanded] {
+    height: calc(var(--toast-stack-height) + (var(--toast-count) - 1) * 12px);
+}
+
+[data-slot='toast'] {
+    --y: calc(var(--toast-index) * -12px);
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: calc(100 - var(--toast-index));
+    overflow: hidden;
+    height: var(--toast-height);
+    border: 1px solid var(--color-line);
+    border-radius: 0.75rem;
+    background: var(--color-raised);
+    box-shadow: var(--shadow-pop);
+    padding: 0.75rem 1rem;
+    color: var(--color-ink);
+    user-select: none;
+    translate: var(--toast-swipe-x, 0px) calc(var(--y) + var(--toast-swipe-y, 0px));
+    scale: calc(1 - var(--toast-index) * 0.05);
+    transition-property: translate, scale, opacity, height;
+    transition-duration: 250ms;
+    transition-timing-function: var(--ease-out-strong);
+}
+
+[data-slot='toast']:not([data-front], [data-expanded]) {
+    height: var(--toast-front-height);
+}
+
+[data-slot='toast'][data-expanded] {
+    --y: calc(-1 * (var(--toast-offset) + var(--toast-index) * 12px));
+    scale: 1;
+}
+
+[data-slot='toast'][data-starting-style] {
+    transition: none;
+}
+
+[data-slot='toast'][data-starting-style][data-front] {
+    --y: 100%;
+}
+
+[data-slot='toast']:is([data-starting-style]:not([data-front]), [data-ending-style]) {
+    opacity: 0;
+}
+
+[data-slot='toast'][data-swiping] {
+    transition: none;
+}
+
+[data-slot='toast'][data-type='error'] {
+    border-color: color-mix(in oklab, var(--color-danger) 55%, transparent);
+}
+
+[data-slot='toast'][data-type='success'] {
+    border-color: color-mix(in oklab, var(--color-success) 45%, transparent);
+}
+
+/* With the animations off, everything takes its state at once. A popup still
+   fades, so it does not blink, but nothing slides, grows or loops. */
+:root[data-motion='off'] {
+    transition: none;
+
+    [data-slot='segmented-control-indicator'] {
+        transition: none;
+    }
+
+    [data-slot='select-content'],
+    [data-slot='menu-content'],
+    [data-slot='tooltip-content'],
+    [data-slot='dialog-content'],
+    [data-slot='alert-dialog-content'],
+    [data-slot='toast'] {
+        transition-property: opacity;
+    }
+}

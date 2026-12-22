@@ -1,0 +1,15 @@
+[package]
+name = "fall-engine"
+description = "The mining state machine: an actor task with pure decision functions."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+chrono.workspace = true
+fall-model.workspace = true
+fall-points.workspace = true
+futures-util.workspace = true
+tokio.workspace = true

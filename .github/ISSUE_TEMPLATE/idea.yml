@@ -1,0 +1,11 @@
+name: An idea
+description: Something Fall should do or do differently.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help you
+      description: Describe the situation, not only the solution.
+    validations:
+      required: true

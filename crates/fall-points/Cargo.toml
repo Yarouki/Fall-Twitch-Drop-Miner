@@ -1,0 +1,13 @@
+[package]
+name = "fall-points"
+description = "Channel points: chests, balances, streaks and prediction betting."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+chrono.workspace = true
+fall-model.workspace = true
+uuid.workspace = true
