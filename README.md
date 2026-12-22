@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/images/logo.svg" width="112" alt="The Fall leaf"></p>
 
-<h1 align="center">Fall</h1>
+<h1 align="center">Fall, a Twitch drops miner for Windows</h1>
 
 <p align="center">Earns Twitch drops and channel points while you do something else.</p>
 
@@ -8,11 +8,15 @@
 
 <p align="center"><img src="docs/images/games.webp" width="900" alt="Fall moves from game to game, and its colour follows the cover"></p>
 
-Twitch hands out rewards in games for hours spent watching streams. Fall does the watching. It picks
-a channel, counts the minutes and claims each reward the moment it is ready. No video is opened, so
-it runs beside a game without getting in the way, and closing the window sends it to the tray.
+Twitch hands out rewards in games for hours spent watching streams. Fall is a Twitch drops miner: it
+does the watching for you. It picks a channel, counts the minutes and claims each reward the moment it
+is ready. No video is opened, so it can run beside your game or while you are AFK. Closing the window
+sends it to the tray.
 
-## What it does
+It works with every game that gives drops for watching. Rust, Escape from Tarkov, VALORANT and Rocket
+League are examples, and the search in the app covers all games on Twitch.
+
+## Mining Twitch drops
 
 Fall watches the busiest channel that counts for the reward and moves on when it goes offline or stops
 counting.
@@ -33,14 +37,16 @@ Points shows the balance on each channel.
   <img src="docs/images/points.webp" width="49%" alt="Channel points on every channel">
 </p>
 
-When there is nothing to earn, Fall sits in one of your favourite channels and collects its points.
-It claims bonus chests and can bet on predictions with a strategy you choose. Betting is off until
-you turn it on.
+All channels and rewards in these pictures are made up.
 
 If you want to see what is going on, the stream plays inside the window with its chat. That takes a
 press of a button and never starts by itself.
 
-All channels and rewards in these pictures are made up.
+## Collecting channel points
+
+When there is nothing to earn, Fall sits in one of your favourite channels and collects its points.
+It claims bonus chests and can bet on predictions with a strategy you choose. Betting is off until
+you turn it on.
 
 ## Before you use it
 
