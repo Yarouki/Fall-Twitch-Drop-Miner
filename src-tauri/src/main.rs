@@ -9,6 +9,7 @@ mod commands;
 mod login;
 mod presence;
 mod release;
+mod sight;
 mod startup;
 mod state;
 mod tray;

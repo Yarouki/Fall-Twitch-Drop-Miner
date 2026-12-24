@@ -8,6 +8,7 @@ import { useT } from '../i18n';
 import { api, type LogEntry } from '../lib/api';
 import { logTime } from '../lib/format';
 import { formatLogLines } from '../lib/logs';
+import { onSight, seen } from '../lib/seen';
 
 interface Props {
     entries: LogEntry[];
@@ -68,19 +69,22 @@ export default function Logs({ entries: initial }: Props) {
         // render per line.
         const flushPending = () => {
             flush = null;
-            if (pending.length === 0) {
+            // Lines that nobody can read wait until the window is seen again.
+            if (pending.length === 0 || !seen()) {
                 return;
             }
 
             const batch = pending;
             pending = [];
             setEntries((current) => {
-                const seen = new Set(current.map((entry) => entry.id));
-                const next = batch.filter((entry) => !seen.has(entry.id));
+                const known = new Set(current.map((entry) => entry.id));
+                const next = batch.filter((entry) => !known.has(entry.id));
 
                 return next.length === 0 ? current : [...current, ...next].slice(-KEPT_LINES);
             });
         };
+
+        const leaveSight = onSight(flushPending);
 
         const unsubscribe = (id: number) => {
             api.unsubscribeLogs(id).catch((problem: unknown) => console.warn('freeing the log stream failed', problem));
@@ -91,7 +95,12 @@ export default function Logs({ entries: initial }: Props) {
                 return;
             }
             pending.push(entry);
-            flush ??= setTimeout(flushPending, BATCH_MS);
+            if (pending.length > KEPT_LINES) {
+                pending.shift();
+            }
+            if (seen()) {
+                flush ??= setTimeout(flushPending, BATCH_MS);
+            }
         })
             .then((id) => {
                 // The page may have closed while the subscription was set up.
@@ -110,6 +119,7 @@ export default function Logs({ entries: initial }: Props) {
 
         return () => {
             alive = false;
+            leaveSight();
             if (subscription !== null) {
                 unsubscribe(subscription);
             }

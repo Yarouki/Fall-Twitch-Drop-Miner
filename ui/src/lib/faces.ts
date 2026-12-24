@@ -6,6 +6,7 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react';
 
 import { api, type ChannelFace } from './api';
 import { within } from './clock';
+import { seen } from './seen';
 
 const KEY = 'fall.faces';
 /** Places that draw at the same time ask within this many milliseconds. */
@@ -226,7 +227,7 @@ export function faces(): Faces {
     shared ??= createFaces(
         localStorage,
         async (ids, logins) => (await api.channelFaces(ids, logins)).channels,
-        () => document.hidden,
+        () => !seen(),
     );
 
     return shared;

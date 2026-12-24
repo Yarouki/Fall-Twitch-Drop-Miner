@@ -39,15 +39,18 @@ pub const WATCH_TIME_MAX_GAP: chrono::Duration = chrono::Duration::seconds(30);
 pub const WATCH_TIME_WRITE_INTERVAL: Duration = Duration::from_secs(60);
 /// Longest range of `get_statistics`, in days.
 pub const STATISTICS_MAX_DAYS: u32 = 365;
-/// Timeout of one store write from the actor.
-pub const STORE_TIMEOUT: Duration = Duration::from_secs(5);
+/// Timeout of one store write from the actor. A second more than the store gives itself, so the
+/// store ends the call: only it can take a write that still waits out of its queue.
+pub const STORE_TIMEOUT: Duration = Duration::from_secs(6);
 /// First failure backoff; doubles up to [`FAILURE_BACKOFF_MAX`].
 pub const FAILURE_BACKOFF_FIRST: Duration = Duration::from_secs(15);
 pub const FAILURE_BACKOFF_MAX: Duration = Duration::from_secs(300);
 /// A held campaign yields to a tighter one only when slack differs by at least this.
 pub const CAMPAIGN_SLACK_MARGIN: chrono::Duration = chrono::Duration::minutes(10);
-/// Silence on the watched channel that logs one warning.
-pub const PROGRESS_WARN_AFTER: Duration = Duration::from_secs(60);
+/// Silence on the watched channel that logs one warning. Of 99 quiet stretches in three
+/// days of logs 92 ended by themselves within this time: Twitch reports whole minutes and now and
+/// then skips one.
+pub const PROGRESS_WARN_AFTER: Duration = Duration::from_secs(150);
 /// Silence on the watched channel that leaves it, as silent passes on time; the floor beside
 /// [`PROGRESS_LEAVE_GRACE`], so slow passes never leave a channel on wall-clock time alone.
 pub const PROGRESS_LEAVE_AFTER: Duration = Duration::from_secs(200);
@@ -77,6 +80,8 @@ pub const QUEUE_PREVIEW: usize = 10;
 pub const UNWATCHABLE_WARNING_LIMIT: usize = 3;
 /// Scans in a row before a stranded campaign warns.
 pub const STRANDED_WARNING_AFTER: u32 = 2;
+/// A campaign that stays stranded warns again with every so many scans, about half an hour.
+pub const STRANDED_REMINDER_EVERY: u32 = 30;
 /// Allow-list channels whose stream is read per campaign (one batched request). A longer list
 /// is cut to its busiest live channels first.
 pub const ALLOW_LIST_LIMIT: usize = 20;

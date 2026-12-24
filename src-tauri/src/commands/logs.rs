@@ -37,7 +37,8 @@ pub async fn unsubscribe_logs(state: State<'_, AppState>, id: u64) -> CommandRes
 }
 
 /// Sends the backlog, then every live entry, until the hub closes the queue or a send fails.
-/// A failed send means the page that asked is gone, so nothing more is sent.
+/// A window that is taken down ends its streams itself (`window::take_down`), because a send to a
+/// page that is gone does not fail.
 pub async fn forward<E>(
     backlog: Vec<LogEntry>,
     mut live: mpsc::Receiver<LogEntry>,

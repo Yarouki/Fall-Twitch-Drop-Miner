@@ -1,6 +1,9 @@
 //! [`SqliteStore`]: `fall_model::Store` over [`crate::db::Db`]. Each method is one
 //! `Db::call` into the module that owns the table. Arguments are cloned into the call because
-//! the work runs on the blocking pool, which needs owned data.
+//! the work runs on the blocking pool, which needs owned data. What nobody could restore after a
+//! power cut goes through `Db::call_durable`: the sign-in and its removal, the settings, a claimed
+//! drop, the result of a bet, and the bet itself, which must be known before it is sent. The rest is
+//! bookkeeping.
 
 use async_trait::async_trait;
 use chrono::{DateTime, NaiveDate, Utc};
@@ -34,7 +37,7 @@ impl Store for SqliteStore {
 
     async fn save_settings(&self, settings: &Settings) -> Result<()> {
         let record = settings.clone();
-        self.db.call(move |connection| settings::save(connection, &record)).await
+        self.db.call_durable(move |connection| settings::save(connection, &record)).await
     }
 
     async fn load_points_settings(&self) -> Result<PointsSettings> {
@@ -43,7 +46,7 @@ impl Store for SqliteStore {
 
     async fn save_points_settings(&self, settings: &PointsSettings) -> Result<()> {
         let record = settings.clone();
-        self.db.call(move |connection| settings::save_points(connection, &record)).await
+        self.db.call_durable(move |connection| settings::save_points(connection, &record)).await
     }
 
     async fn load_token(&self) -> Result<Option<StoredToken>> {
@@ -52,20 +55,20 @@ impl Store for SqliteStore {
 
     async fn save_token(&self, token: &AccessToken, at: DateTime<Utc>) -> Result<()> {
         let secret = token.clone();
-        self.db.call(move |connection| token::save(connection, &secret, at)).await
+        self.db.call_durable(move |connection| token::save(connection, &secret, at)).await
     }
 
     async fn delete_token(&self) -> Result<()> {
-        self.db.call(token::delete).await
+        self.db.call_durable(token::delete).await
     }
 
     async fn device_id(&self) -> Result<String> {
-        self.db.call(settings::device_id).await
+        self.db.call_durable(settings::device_id).await
     }
 
     async fn insert_claim(&self, claim: &ClaimRecord) -> Result<bool> {
         let claim = claim.clone();
-        self.db.call(move |connection| claims::insert(connection, &claim)).await
+        self.db.call_durable(move |connection| claims::insert(connection, &claim)).await
     }
 
     async fn recent_claims(&self, limit: u32) -> Result<Vec<ClaimRecord>> {
@@ -95,7 +98,7 @@ impl Store for SqliteStore {
 
     async fn insert_prediction(&self, record: &PredictionRecord) -> Result<()> {
         let record = record.clone();
-        self.db.call(move |connection| predictions::insert(connection, &record)).await
+        self.db.call_durable(move |connection| predictions::insert(connection, &record)).await
     }
 
     async fn delete_prediction(&self, event_id: &str) -> Result<bool> {
@@ -112,7 +115,9 @@ impl Store for SqliteStore {
         source: PayoutSource,
     ) -> Result<bool> {
         let event_id = event_id.to_owned();
-        self.db.call(move |connection| predictions::settle(connection, &event_id, result, points_won, at, source)).await
+        self.db
+            .call_durable(move |connection| predictions::settle(connection, &event_id, result, points_won, at, source))
+            .await
     }
 
     async fn expire_predictions(&self, placed_before: DateTime<Utc>) -> Result<u64> {

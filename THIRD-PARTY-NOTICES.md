@@ -659,12 +659,15 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 END OF TERMS AND CONDITIONS
 ```
 
+- async-compression 0.4.54 (MIT OR Apache-2.0)
 - atomic-waker 1.1.2 (Apache-2.0 OR MIT)
 - base64 0.22.1 (MIT OR Apache-2.0)
 - base64 0.23.1 (MIT OR Apache-2.0)
 - bitflags 2.13.2 (MIT OR Apache-2.0)
 - camino 1.2.6 (MIT OR Apache-2.0)
 - cfg-if 1.0.5 (MIT OR Apache-2.0)
+- compression-codecs 0.4.49 (MIT OR Apache-2.0)
+- compression-core 0.4.34 (MIT OR Apache-2.0)
 - core_detect 1.0.0 (MIT/Apache-2.0)
 - crossbeam-channel 0.5.17 (MIT OR Apache-2.0)
 - crossbeam-utils 0.8.23 (MIT OR Apache-2.0)
@@ -923,6 +926,34 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
+```
+
+- async-compression 0.4.54 (MIT OR Apache-2.0)
+- compression-codecs 0.4.49 (MIT OR Apache-2.0)
+- compression-core 0.4.34 (MIT OR Apache-2.0)
+
+```
+The MIT License (MIT)
+
+Copyright (c) 2018 the rustasync developers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 - atomic-waker 1.1.2 (Apache-2.0 OR MIT)

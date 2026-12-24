@@ -1,9 +1,14 @@
-//! A message box for a start that failed before the window existed. A release build has no
-//! console, so without the box a failed start would end with nothing on screen.
+//! A message box for a window that did not open, at the start or later from the tray. A release
+//! build has no console, so without the box nothing would show on the screen.
 
 /// The sentence the box shows for an error from the Tauri builder or the setup hook.
 pub fn failure_text(error: &impl std::fmt::Display) -> String {
     format!("Fall could not start.\n\n{error}")
+}
+
+/// The sentence for a window that did not open again. The miner is not touched by it.
+pub fn window_failure_text(error: &impl std::fmt::Display) -> String {
+    format!("Fall could not open its window. It goes on mining in the tray.\n\n{error}")
 }
 
 /// Shows `message` in a native error box and returns once it is closed. Also printed to

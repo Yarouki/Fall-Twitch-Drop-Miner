@@ -144,13 +144,9 @@ function Welcome() {
 
     return (
         <div className="flex h-full items-center gap-10">
-            <motion.span
-                className="origin-top text-accent"
-                animate={{ rotate: [-4, 5, -4] }}
-                transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }}
-            >
+            <span className="origin-top text-accent motion-safe:animate-sway">
                 <FallLogo className="size-40" />
-            </motion.span>
+            </span>
             <div className="space-y-3 text-lead text-pretty text-ink-soft">
                 <p>{t('intro.what')}</p>
                 <p>{t('intro.how')}</p>

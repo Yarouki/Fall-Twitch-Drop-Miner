@@ -225,6 +225,7 @@ export function ChannelAvatar({
 export function Equalizer({ moving, className = 'size-3.5' }: { moving: boolean; className?: string }) {
     return (
         <span aria-hidden className={`flex shrink-0 items-end justify-between text-accent ${className}`}>
+            {/* Whole steps of the animation, 33 and 18, so the bars move in the same picture. */}
             {['0s', '-0.55s', '-0.3s'].map((delay) => (
                 <span
                     key={delay}

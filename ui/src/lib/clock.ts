@@ -4,6 +4,8 @@
 
 import { useEffect, useEffectEvent, useState } from 'react';
 
+import { onSight, polls } from './seen';
+
 /** How often "5m ago" and "Ready at 12:30" are written again. */
 const NOW_MS = 30_000;
 
@@ -15,23 +17,24 @@ export function within(at: number, span: number): boolean {
     return age >= 0 && age < span;
 }
 
-/** Runs `tick` every `ms` while the window is on screen, and at once when it
- *  comes back. In the tray nobody looks, so nothing runs. */
+/** Runs `tick` every `ms` while a person can see the window, and at once when it
+ *  comes back. In the tray nothing runs, and minimised or under another window
+ *  only while the stream plays. */
 export function useEvery(ms: number, tick: () => void): void {
     const onTick = useEffectEvent(tick);
 
     useEffect(() => {
-        const whenVisible = () => {
-            if (!document.hidden) {
+        const whenSeen = () => {
+            if (polls()) {
                 onTick();
             }
         };
-        const timer = window.setInterval(whenVisible, ms);
-        document.addEventListener('visibilitychange', whenVisible);
+        const timer = window.setInterval(whenSeen, ms);
+        const leave = onSight(whenSeen);
 
         return () => {
             window.clearInterval(timer);
-            document.removeEventListener('visibilitychange', whenVisible);
+            leave();
         };
     }, [ms]);
 }

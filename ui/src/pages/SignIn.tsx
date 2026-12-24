@@ -1,11 +1,9 @@
 import { toast } from '@ui-sdk/react/toast';
-import { motion } from 'motion/react';
 import { useState } from 'react';
 
 import { FallLogo } from '../components/FallLogo';
 import { ActionButton, Notice, appName } from '../components/ui';
 import { useT } from '../i18n';
-import { useMotion } from '../lib/motion';
 import { Head } from '../lib/router';
 import { signInWithTwitch } from '../lib/session';
 
@@ -18,7 +16,6 @@ interface Props {
  *  signing in does, and the one action that gets past it. */
 export default function SignIn({ rejected }: Props) {
     const t = useT();
-    const moving = useMotion();
     const [failure, setFailure] = useState('');
 
     // The button stays pending until the command settles, which is as long as
@@ -43,13 +40,9 @@ export default function SignIn({ rejected }: Props) {
             />
             <div aria-hidden className="grain absolute inset-0" />
             <div className="relative flex max-w-3xl items-center gap-16">
-                <motion.span
-                    className="origin-top text-accent"
-                    animate={moving ? { rotate: [-4, 5, -4] } : undefined}
-                    transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }}
-                >
+                <span className="origin-top text-accent motion-safe:animate-sway">
                     <FallLogo className="size-56" />
-                </motion.span>
+                </span>
                 <div className="max-w-sm">
                     <h1 className="text-display font-semibold">{appName}</h1>
                     <p className="mt-3 text-lead text-pretty text-ink-soft">{t('signIn.lead')}</p>

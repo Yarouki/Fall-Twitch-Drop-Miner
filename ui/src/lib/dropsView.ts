@@ -4,7 +4,12 @@
 
 import { useSyncExternalStore } from 'react';
 
-export type DropsView = 'campaigns' | 'collection' | 'statistics';
+import { keepChoice, keptChoice } from './choice';
+
+const VIEWS = ['campaigns', 'collection', 'statistics'] as const;
+const VIEW_KEY = 'fall.drops.view';
+
+export type DropsView = (typeof VIEWS)[number];
 
 interface State {
     view: DropsView;
@@ -12,11 +17,12 @@ interface State {
     query: string;
 }
 
-let state: State = { view: 'campaigns', query: '' };
+let state: State = { view: keptChoice(VIEW_KEY, VIEWS), query: '' };
 const listeners = new Set<() => void>();
 
 function set(next: State): void {
     state = next;
+    keepChoice(VIEW_KEY, next.view);
     listeners.forEach((listener) => listener());
 }
 

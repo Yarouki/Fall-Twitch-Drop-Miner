@@ -22,7 +22,12 @@ pub fn listen(window: &WebviewWindow) -> Result<(), String> {
     // SAFETY: the handle belongs to a live window of this thread, `on_message` has the
     // signature Windows calls and stays valid as long as the program runs.
     let listening = unsafe { SetWindowSubclass(hwnd.0.cast(), Some(on_message), SUBCLASS_ID, 0) };
-    if listening == 0 { Err("Windows refused the window hook".to_owned()) } else { Ok(()) }
+    if listening == 0 {
+        return Err("Windows refused the window hook".to_owned());
+    }
+    // The first button may have been there before the hook.
+    BUTTON_CREATED.notify_one();
+    Ok(())
 }
 
 #[cfg(not(windows))]

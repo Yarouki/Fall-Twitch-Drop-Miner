@@ -19,7 +19,7 @@ use tauri::image::Image;
 use tauri::menu::MenuItem;
 use tauri::tray::TrayIcon;
 use tauri::window::{ProgressBarState, ProgressBarStatus};
-use tauri::{AppHandle, Manager, Wry};
+use tauri::{AppHandle, Manager, WebviewWindow, Wry};
 
 use crate::state::{self, AppState};
 use crate::tray;
@@ -253,14 +253,24 @@ impl Surfaces {
     }
 }
 
-/// Keeps the tray and the taskbar in step with the engine until it ends. Called once the main
-/// window and the tray exist.
+/// Hears about every taskbar button of a new main window, so each one gets the progress.
+pub fn attach(window: &WebviewWindow) {
+    let hooked = window.clone();
+    let asked = window.run_on_main_thread(move || {
+        if let Err(error) = taskbar::listen(&hooked) {
+            state::warn(hooked.app_handle(), format!("the taskbar may show no progress: {error}"));
+        }
+    });
+    if let Err(error) = asked {
+        state::warn(window.app_handle(), format!("the taskbar may show no progress: {error}"));
+    }
+}
+
+/// Keeps the tray and the taskbar in step with the engine until it ends. Called once the tray
+/// exists. The main window comes and goes.
 pub fn follow(app: &AppHandle, tray: TrayIcon, pause: MenuItem<Wry>) {
     let Some(state) = app.try_state::<AppState>() else { return };
     let (mut snapshots, clock) = (state.engine.subscribe(), state.clock.clone());
-    if let Some(Err(error)) = app.get_webview_window(MAIN_WINDOW).map(|window| taskbar::listen(&window)) {
-        state.log.warn(format!("the taskbar progress may be missing after the window was hidden: {error}"));
-    }
     let surfaces = Arc::new(Surfaces::new(app, tray, pause));
     let app = app.clone();
     tauri::async_runtime::spawn(async move {

@@ -1,6 +1,6 @@
 //! The Tauri builder: plugins, setup, window events and the command list.
 
-use tauri::{App, Manager};
+use tauri::{App, Manager, RunEvent};
 
 use crate::{autostart, commands, presence, startup, state, tray, window};
 
@@ -14,7 +14,8 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_opener::init())
-        .setup(|app| setup(app))
+        // Tauri panics on a setup that fails (store, log, tray), so the box has to come first.
+        .setup(|app| setup(app).inspect_err(|error| startup::show_failure(&startup::failure_text(error))))
         .on_window_event(window::on_window_event)
         .invoke_handler(tauri::generate_handler![
             commands::miner::get_status,
@@ -54,8 +55,13 @@ pub fn run() {
         .build(tauri::generate_context!());
 
     match built {
-        Ok(app) => app.run(|_handle, _event| {}),
-        // A setup failure (store, log, tray) also lands here, as `tauri::Error::Setup`.
+        Ok(app) => app.run(|_handle, event| {
+            // The window is taken down while Fall rests in the tray. Only the tray's Exit, which
+            // names a code, ends the program.
+            if let RunEvent::ExitRequested { code: None, api, .. } = event {
+                api.prevent_exit();
+            }
+        }),
         Err(error) => startup::show_failure(&startup::failure_text(&error)),
     }
 }
@@ -66,8 +72,12 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let handle = app.handle().clone();
     let app_state = tauri::async_runtime::block_on(state::init(&handle))?;
     app.manage(app_state);
-    // A start at Windows sign-in stays in the tray; any other start shows the window.
-    window::build_main(&handle, !autostart::started_by_autostart(std::env::args()))?;
+    // A start at Windows sign-in stays in the tray and needs no window yet; any other start shows it.
+    if autostart::started_by_autostart(std::env::args()) {
+        window::rest();
+    } else {
+        window::build_main(&handle)?;
+    }
     let (icon, pause) = tray::install(&handle)?;
     presence::follow(&handle, icon, pause);
     Ok(())

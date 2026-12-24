@@ -1,10 +1,11 @@
 import { motion } from 'motion/react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { Icon } from '../icons';
 import { IconAction, Picture } from '../ui';
 import { useT } from '../../i18n';
 import type { Channel } from '../../lib/api';
+import { useEvery } from '../../lib/clock';
 import { STILL_MS, streamStill } from '../../lib/twitch';
 
 /** A picture of the stream that is on, renewed as often as Twitch takes one.
@@ -21,11 +22,7 @@ export default function StreamStill({
     const t = useT();
     const [now, setNow] = useState(() => Date.now());
 
-    useEffect(() => {
-        const timer = window.setInterval(() => setNow(Date.now()), STILL_MS);
-
-        return () => window.clearInterval(timer);
-    }, []);
+    useEvery(STILL_MS, () => setNow(Date.now()));
 
     return (
         <motion.div

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { IconAction } from '../ui';
 import { useT } from '../../i18n';
 import type { Channel } from '../../lib/api';
+import { keepPolling } from '../../lib/seen';
 import { streamEmbeds } from '../../lib/twitch';
 
 const CHAT_KEY = 'fall.stream.chat';
@@ -25,8 +26,8 @@ function chatWanted(): boolean {
 
 /** The stream itself, with its chat. It exists only from the press on "Play
  *  the stream" until it is closed, the page is left or the window goes to the tray,
- *  so it never runs where nobody sees it. It follows the miner to the next
- *  channel. */
+ *  so it never plays in the tray. It follows the miner to the next channel, behind
+ *  another window too. */
 export default function StreamPlayer({ channel, onClose }: { channel: Channel; onClose: () => void }) {
     const t = useT();
     const [chat, setChat] = useState(chatWanted);
@@ -38,6 +39,8 @@ export default function StreamPlayer({ channel, onClose }: { channel: Channel; o
 
     // The button that opened the stream is gone, so the keyboard goes along.
     useEffect(() => box.current?.focus({ preventScroll: true }), []);
+
+    useEffect(keepPolling, []);
 
     // Closing the window hides it, and a hidden page would go on playing.
     useEffect(() => {

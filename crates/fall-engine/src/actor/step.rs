@@ -13,8 +13,8 @@ use super::Actor;
 use crate::channels::campaign_pick_order;
 use crate::choose::{self, PickInput, manual_hold_reason};
 use crate::consts::{
-    HEARTBEAT_INTERVAL, NO_CAMPAIGN_SLEEP, NO_LIVE_CHANNEL_SLEEP, RECOVER_SLEEP, STEP_PAUSE, STRANDED_WARNING_AFTER,
-    UNWATCHABLE_WARNING_LIMIT,
+    HEARTBEAT_INTERVAL, NO_CAMPAIGN_SLEEP, NO_LIVE_CHANNEL_SLEEP, RECOVER_SLEEP, STEP_PAUSE, STRANDED_REMINDER_EVERY,
+    STRANDED_WARNING_AFTER, UNWATCHABLE_WARNING_LIMIT,
 };
 use crate::jobs::idle::{self, IdleAnswer, IdlePurpose};
 use crate::jobs::mine::{self, PassOutcome};
@@ -658,8 +658,8 @@ impl Actor {
         self.log(LogLevel::Info, line);
     }
 
-    /// Warns about campaigns without a channel: from the second scan in a row, at most three
-    /// lines.
+    /// Warns about campaigns without a channel: at the second scan in a row and then every half
+    /// hour. Three are named, the others counted.
     fn warn_stranded(
         &mut self,
         campaigns: &[fall_model::Campaign],
@@ -668,11 +668,17 @@ impl Actor {
     ) {
         let mut counts = std::collections::HashMap::new();
         let mut lines = Vec::new();
+        let mut unnamed = 0;
         for id in scanned {
             let Some(reason) = stranded.get(id) else { continue };
             let count = self.state.unwatchable.get(id).copied().unwrap_or(0) + 1;
             counts.insert(id.clone(), count);
-            if count < STRANDED_WARNING_AFTER || lines.len() == UNWATCHABLE_WARNING_LIMIT {
+            let due = count == STRANDED_WARNING_AFTER || count % STRANDED_REMINDER_EVERY == 0;
+            if !due {
+                continue;
+            }
+            if lines.len() == UNWATCHABLE_WARNING_LIMIT {
+                unnamed += 1;
                 continue;
             }
             if let Some(campaign) = campaigns.iter().find(|c| &c.id == id) {
@@ -681,6 +687,9 @@ impl Actor {
                     campaign.name, campaign.game.name
                 ));
             }
+        }
+        if unnamed > 0 {
+            lines.push(format!("no channel to watch {unnamed} more campaign(s) either"));
         }
         self.state.unwatchable = counts;
         for line in lines {

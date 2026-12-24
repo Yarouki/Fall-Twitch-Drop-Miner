@@ -15,8 +15,10 @@ import SignOutDialog from './components/SignOutDialog';
 import { ActionButton } from './components/ui';
 import { useT } from './i18n';
 import { applyMotion, useMotion } from './lib/motion';
+import { keepOneBeat } from './lib/beat';
 import { behaveLikeAProgram } from './lib/program';
 import { App, boot } from './lib/router';
+import { followSight } from './lib/seen';
 import { refreshSession } from './lib/session';
 import ErrorPage from './pages/Error';
 import { routes } from './routes';
@@ -78,6 +80,8 @@ function Moving({ children }: { children: ReactNode }) {
 async function start() {
     applyMotion();
     behaveLikeAProgram();
+    void followSight();
+    keepOneBeat();
 
     const element = document.getElementById('app');
     if (!element) {

@@ -8,6 +8,7 @@ import IdleChannels from '../components/points/IdleChannels';
 import { Notice, SavedMark } from '../components/ui';
 import { useT } from '../i18n';
 import type { ChannelBalanceView, PointsSettings, PredictionRecord } from '../lib/api';
+import { keepChoice, keptChoice } from '../lib/choice';
 import { useEvery } from '../lib/clock';
 import { useFollowed } from '../lib/followed';
 import { usePointsSettings } from '../lib/pointsSettings';
@@ -19,7 +20,10 @@ interface Props {
     settings: PointsSettings;
 }
 
-type View = 'balances' | 'idle' | 'bets';
+const VIEWS = ['balances', 'idle', 'bets'] as const;
+const VIEW_KEY = 'fall.points.view';
+
+type View = (typeof VIEWS)[number];
 
 /** How often the balances and the bets are read again. */
 const RELOAD_MS = 60_000;
@@ -28,7 +32,11 @@ const RELOAD_MS = 60_000;
  *  comes from while no drop runs, and the bets. */
 export default function Points({ channels, predictions, settings: initial }: Props) {
     const t = useT();
-    const [view, setView] = useState<View>('balances');
+    const [view, setView] = useState<View>(() => keptChoice(VIEW_KEY, VIEWS));
+    const show = (next: View) => {
+        setView(next);
+        keepChoice(VIEW_KEY, next);
+    };
     const { followed, retry } = useFollowed();
     const { settings, apply, failure, saved } = usePointsSettings(initial);
     // A failed read keeps the page as it is, and `api` logged it.
@@ -42,7 +50,7 @@ export default function Points({ channels, predictions, settings: initial }: Pro
                     <SavedMark saved={saved} />
                     <Segments
                         value={view}
-                        onChange={setView}
+                        onChange={show}
                         label={t('points.view')}
                         options={[
                             { value: 'balances', label: t('points.balances') },

@@ -86,7 +86,7 @@ export default function Timeline({
                         transition={settle}
                     >
                         <span
-                            className={`absolute inset-0 rounded-full ${moving ? 'motion-safe:animate-breathe' : ''}`}
+                            className={`absolute inset-0 -z-10 rounded-full ${moving ? 'motion-safe:animate-breathe motion-safe:bg-accent' : ''}`}
                         />
                     </motion.span>
                 ) : null}

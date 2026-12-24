@@ -16,8 +16,28 @@ const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long one store call may take before the caller gets an error.
 pub const CALL_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// One connection behind a mutex. SQLite in WAL mode with `busy_timeout = 5000` and
-/// `foreign_keys = ON`.
+/// When SQLite waits until the disk has really written.
+#[derive(Debug, Clone, Copy)]
+enum Sync {
+    /// With every checkpoint only, some times a day. The file stays whole whatever happens, but a
+    /// power cut can take back the last writes. A crash of Fall takes back nothing.
+    Checkpoint,
+    /// With every write as well.
+    EveryWrite,
+}
+
+fn wait_for_disk(connection: &Connection, sync: Sync) -> rusqlite::Result<()> {
+    let value = match sync {
+        Sync::Checkpoint => "NORMAL",
+        Sync::EveryWrite => "FULL",
+    };
+    connection.pragma_update(None, "synchronous", value)
+}
+
+/// One connection behind a mutex. SQLite in WAL mode with `busy_timeout = 5000`,
+/// `foreign_keys = ON` and `synchronous = NORMAL`: waiting for the disk after every write took
+/// longer than [`CALL_TIMEOUT`] while other programs kept the disk busy, and held up the calls
+/// behind it.
 #[derive(Debug, Clone)]
 pub struct Db {
     connection: Arc<Mutex<Connection>>,
@@ -38,6 +58,7 @@ impl Db {
         let _mode: String =
             connection.pragma_update_and_check(None, "journal_mode", "WAL", |row| row.get(0)).map_err(sql_error)?;
         migrations::migrate(&mut connection)?;
+        wait_for_disk(&connection, Sync::Checkpoint).map_err(sql_error)?;
         Ok(Self { connection: Arc::new(Mutex::new(connection)) })
     }
 
@@ -49,6 +70,24 @@ impl Db {
         F: FnOnce(&mut Connection) -> Result<T> + Send + 'static,
     {
         self.call_within(CALL_TIMEOUT, work).await
+    }
+
+    /// [`Db::call`] for a write that has to survive a power cut: the disk has it before this
+    /// returns.
+    pub async fn call_durable<T, F>(&self, work: F) -> Result<T>
+    where
+        T: Send + 'static,
+        F: FnOnce(&mut Connection) -> Result<T> + Send + 'static,
+    {
+        self.call(move |connection| {
+            wait_for_disk(connection, Sync::EveryWrite).map_err(sql_error)?;
+            let result = work(connection);
+            // A connection that stays strict is only slower, so this is no reason to call a write
+            // that went through a failure.
+            let _ = wait_for_disk(connection, Sync::Checkpoint);
+            result
+        })
+        .await
     }
 
     /// [`Db::call`] with an explicit time limit. When the limit passes, the caller gets an

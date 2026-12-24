@@ -198,6 +198,12 @@ impl LogHub {
         self.lock().subscribers.retain(|subscriber| subscriber.id != id);
     }
 
+    /// Ends every stream. For a window that is taken down: its page has no chance to unsubscribe,
+    /// and a send to a page that is gone does not fail.
+    pub fn unsubscribe_all(&self) {
+        self.lock().subscribers.clear();
+    }
+
     /// Live subscribers; a closed one is counted until the next write notices it.
     pub fn subscriber_count(&self) -> usize {
         self.lock().subscribers.len()

@@ -171,7 +171,7 @@ async fn next_event(events: &mut Option<mpsc::Receiver<PubSubEvent>>) -> Option<
 async fn store_call<T>(call: impl Future<Output = Result<T>>) -> Result<T> {
     tokio::time::timeout(STORE_TIMEOUT, call)
         .await
-        .unwrap_or_else(|_| Err(FallError::Store("the database did not answer within 5 seconds".to_owned())))
+        .unwrap_or_else(|_| Err(FallError::Store("the database did not answer within 6 seconds".to_owned())))
 }
 
 fn state_name(state: MinerState) -> &'static str {
